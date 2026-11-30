@@ -525,6 +525,7 @@ describe("FloatingBar", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
     delete window.SpeechRecognition;
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
@@ -622,6 +623,106 @@ describe("FloatingBar", () => {
     await user.click(voiceBtn);
     expect(voiceBtn).toHaveAttribute("aria-pressed", "false");
     expect(stopMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts Web Speech cleanly after non-fatal no-speech errors instead of shutting off", async () => {
+    let instance: {
+      onerror: ((ev?: { error?: string }) => void) | null;
+      onend: (() => void) | null;
+    } | null = null;
+    const startMock = vi.fn();
+    const stopMock = vi.fn();
+    class FakeSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((ev?: { error?: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      start = startMock;
+      stop = stopMock;
+      constructor() {
+        instance = this;
+      }
+    }
+    window.SpeechRecognition = FakeSpeechRecognition as unknown as typeof window.SpeechRecognition;
+
+    render(<FloatingBar initialSettings={{ onboarding_complete: true, voice_enabled: true }} />);
+    expect(startMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      instance?.onerror?.({ error: "no-speech" });
+      instance?.onend?.();
+    });
+
+    expect(startMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("voice-mute-toggle")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("voice-waveform")).toBeInTheDocument();
+  });
+
+  it("uses Native Windows STT inside Tauri runtime, forwards transcripts, pauses for TTS, and stops on mute", async () => {
+    vi.useFakeTimers();
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    render(
+      <FloatingBar
+        initialSettings={{
+          onboarding_complete: true,
+          voice_enabled: false,
+          stt_engine: "web_speech",
+          voice_conversation_mode: true,
+          tts_enabled: true,
+          tts_auto_speak: false,
+        }}
+      />,
+    );
+
+    // Flush initial mount async effects (getSettings, listeners) before toggling voice
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const voiceBtn = screen.getByTestId("voice-mute-toggle");
+    await act(async () => {
+      fireEvent.click(voiceBtn);
+      await Promise.resolve();
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith("start_native_stt", undefined);
+
+    await act(async () => {
+      mocks.emitMockEvent("native-stt-status", { listening: true, level: 0.45, error: null });
+    });
+    expect(screen.getByTestId("voice-waveform")).toBeInTheDocument();
+
+    await act(async () => {
+      mocks.emitMockEvent("native-stt-transcript", {
+        text: "how do I export?",
+        is_final: true,
+      });
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      "ask",
+      expect.objectContaining({ query: "how do I export?" }),
+    );
+
+    // Pause cleanly during TTS without tearing down the Windows recognizer
+    await act(async () => {
+      mocks.voiceEngine.emitState({ status: "speaking", speaking: true });
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith("pause_native_stt", { paused: true });
+
+    await act(async () => {
+      mocks.voiceEngine.emitState({ status: "idle", speaking: false });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(260);
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith("pause_native_stt", { paused: false });
+
+    await act(async () => {
+      fireEvent.click(voiceBtn);
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith("stop_native_stt", undefined);
   });
 
   it("submits query, renders plain-text step response safely (no HTML), advances steps, and clears on Esc", async () => {

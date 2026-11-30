@@ -1,0 +1,33 @@
+{
+  "width": 1280,
+  "height": 720,
+  "background": "#000F08",
+  "blocks": [
+    {
+      "text": "NEVER",
+      "x": 54,
+      "y": 158,
+      "width": 520,
+      "size": 134,
+      "weight": 900,
+      "font": "Montserrat",
+      "color": "#FFFFFF",
+      "line_height": 0.94,
+      "tracking": "-0.045em",
+      "shadow": "0 10px 30px rgba(0,0,0,0.55)"
+    },
+    {
+      "text": "LOST.",
+      "x": 54,
+      "y": 316,
+      "width": 520,
+      "size": 156,
+      "weight": 900,
+      "font": "Montserrat",
+      "color": "#FB3640",
+      "line_height": 0.92,
+      "tracking": "-0.045em",
+      "shadow": "0 10px 30px rgba(0,0,0,0.55)"
+    }
+  ]
+}

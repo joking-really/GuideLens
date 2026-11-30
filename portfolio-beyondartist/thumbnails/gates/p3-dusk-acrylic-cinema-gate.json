@@ -1,0 +1,67 @@
+{
+  "image": "p3-dusk-acrylic-cinema.png",
+  "platform": "youtube-thumbnail",
+  "verdict": "REVIEW",
+  "checks": [
+    {
+      "check": "format",
+      "state": "pass",
+      "detail": "1280 x 720 fits youtube-thumbnail."
+    },
+    {
+      "check": "exact_copy",
+      "state": "review",
+      "detail": "OCR unavailable for en. Read the copy in the final pixels by eye or vision."
+    },
+    {
+      "check": "phone_contrast",
+      "state": "pass",
+      "detail": "Text contrast holds at 5.7:1 at 168px wide.",
+      "worst_contrast": 5.7,
+      "smallest_text_px": 21.5,
+      "viewing_width": 168
+    },
+    {
+      "check": "phone_size",
+      "state": "pass",
+      "detail": "Smallest text is 21.5px tall at 168px wide.",
+      "worst_contrast": 5.7,
+      "smallest_text_px": 21.5,
+      "viewing_width": 168
+    },
+    {
+      "check": "overlay_zone",
+      "state": "pass",
+      "detail": "Measured text stays clear of the approximate duration overlay zone."
+    },
+    {
+      "check": "squint_contrast",
+      "state": "pass",
+      "detail": "Blurred, the image keeps a clear tonal range (0.64).",
+      "tonal_spread": 0.636,
+      "focus_share": 0.387
+    },
+    {
+      "check": "focus",
+      "state": "pass",
+      "detail": "Visual weight gathers in part of the frame (0.39).",
+      "tonal_spread": 0.636,
+      "focus_share": 0.387
+    },
+    {
+      "check": "clutter",
+      "state": "pass",
+      "detail": "Edge density at feed size is 0.08.",
+      "edge_density": 0.078
+    },
+    {
+      "check": "repetition",
+      "state": "pass",
+      "detail": "Closest past work is concept-c-companion-1280x720.jpg (0.70).",
+      "closest": "concept-c-companion-1280x720.jpg",
+      "similarity": 0.699
+    }
+  ],
+  "still_required": "Inspect the art itself: concept, truthful promise, likeness and medium. This gate measures craft only.",
+  "not_measured": "Clicks, reach and audience response."
+}

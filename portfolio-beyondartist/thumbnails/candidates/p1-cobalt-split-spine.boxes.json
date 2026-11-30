@@ -1,0 +1,30 @@
+{
+  "image": "p1-cobalt-split-spine.png",
+  "editable": "p1-cobalt-split-spine.html",
+  "blocks": [
+    {
+      "text": "NO MORE",
+      "box": [
+        48,
+        189,
+        473.9375,
+        107
+      ],
+      "font": "Archivo",
+      "loaded": true,
+      "overflow": false
+    },
+    {
+      "text": "ALT-TAB.",
+      "box": [
+        48,
+        304,
+        492.59375,
+        118
+      ],
+      "font": "Archivo",
+      "loaded": true,
+      "overflow": false
+    }
+  ]
+}

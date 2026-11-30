@@ -1,0 +1,30 @@
+{
+  "image": "p2-oat-monograph-loupe.png",
+  "editable": "p2-oat-monograph-loupe.html",
+  "blocks": [
+    {
+      "text": "EYES FOR",
+      "box": [
+        48,
+        177,
+        463.59375,
+        129
+      ],
+      "font": "Inter Tight",
+      "loaded": true,
+      "overflow": false
+    },
+    {
+      "text": "WINDOWS.",
+      "box": [
+        48,
+        305,
+        515.5625,
+        121
+      ],
+      "font": "Inter Tight",
+      "loaded": true,
+      "overflow": false
+    }
+  ]
+}

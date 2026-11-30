@@ -39,6 +39,7 @@ export interface BrainsAgentsTabProps {
 type BrainsSubTab = "api" | "clis" | "local";
 
 const ALL_API_PROVIDERS: ApiProvider[] = [
+  "coarena",
   "openrouter",
   "groq",
   "gemini",
@@ -106,7 +107,7 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<BrainsSubTab>("api");
   const [selectedKeyProvider, setSelectedKeyProvider] = useState<ApiProvider>(
-    settings.byo_provider ?? "groq",
+    settings.byo_provider ?? "coarena",
   );
   // Ephemeral secret input: wiped immediately before awaiting IPC save
   const [apiKeyInput, setApiKeyInput] = useState("");
@@ -318,7 +319,7 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
               <select
                 aria-label="Active BYO Provider"
                 data-testid="active-byo-provider-select"
-                value={settings.byo_provider ?? "groq"}
+                value={settings.byo_provider ?? "coarena"}
                 onChange={(e) =>
                   void onUpdateSettings({
                     byo_provider: e.target.value as ApiProvider,
@@ -342,7 +343,11 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
                     byo_model: e.target.value.trim() ? e.target.value : null,
                   })
                 }
-                placeholder="Model override"
+                placeholder={
+                  (settings.byo_provider ?? "coarena") === "coarena"
+                    ? "gpt-6-luna (default)"
+                    : "Model override"
+                }
                 className="w-44 rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-2.5 py-1.5 text-[12px] text-[#F4F4F5] placeholder-[#5C606A]"
               />
             </div>

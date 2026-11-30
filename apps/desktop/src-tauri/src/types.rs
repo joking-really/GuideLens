@@ -313,7 +313,7 @@ fn default_brain_priority() -> Vec<BrainKind> {
 }
 
 fn default_byo_provider() -> Option<String> {
-    Some("groq".to_string())
+    Some("coarena".to_string())
 }
 
 fn default_agent_id() -> Option<String> {

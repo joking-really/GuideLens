@@ -511,6 +511,7 @@ export async function listApiKeyProviders(): Promise<ApiProvider[]> {
   const raw = await invoke<unknown>("list_api_key_providers");
   if (!Array.isArray(raw)) return [];
   const validProviders: ApiProvider[] = [
+    "coarena",
     "gemini",
     "openai",
     "anthropic",
@@ -2061,4 +2062,58 @@ export async function clampBarPosition(): Promise<{ x: number; y: number } | nul
     return { x: Number(raw[0]) || 0, y: Number(raw[1]) || 0 };
   }
   return null;
+}
+
+export interface NativeSttTranscriptPayload {
+  text: string;
+  is_final: boolean;
+}
+
+export interface NativeSttStatusPayload {
+  listening: boolean;
+  level: number;
+  error: string | null;
+}
+
+export async function startNativeStt(): Promise<void> {
+  await invokeWithFallback<void>("start_native_stt", undefined, () => undefined);
+}
+
+export async function pauseNativeStt(paused: boolean): Promise<void> {
+  await invokeWithFallback<void>(
+    "pause_native_stt",
+    { paused },
+    () => undefined,
+  );
+}
+
+export async function stopNativeStt(): Promise<void> {
+  await invokeWithFallback<void>("stop_native_stt", undefined, () => undefined);
+}
+
+export function onNativeSttTranscript(
+  handler: (payload: NativeSttTranscriptPayload) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("native-stt-transcript", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    const text = typeof obj.text === "string" ? obj.text : "";
+    if (!text.trim()) return;
+    handler({
+      text,
+      is_final: Boolean(obj.is_final),
+    });
+  });
+}
+
+export function onNativeSttStatus(
+  handler: (payload: NativeSttStatusPayload) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("native-stt-status", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      listening: Boolean(obj.listening),
+      level: Math.max(0, Math.min(1, Number(obj.level) || 0)),
+      error: typeof obj.error === "string" ? obj.error : null,
+    });
+  });
 }

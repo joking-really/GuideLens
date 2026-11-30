@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background:
+    radial-gradient(620px 480px at 84% 20%, rgba(255, 252, 245, 0.85), transparent 65%),
+    linear-gradient(152deg, #F5EDE2 0%, #EDE2D3 58%, #E4D6C4 100%);
+  position: relative;
+}
+.paper-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  z-index: 40;
+  pointer-events: none;
+}
+/* Tilted tactile dark Knowledge Graph card mounted cleanly in right 50% (x >= 624px, zero text overlap!) */
+.slab-wrap {
+  position: absolute;
+  right: 46px;
+  top: 66px;
+  width: 580px;
+  height: 472px;
+  padding: 15px;
+  border-radius: 26px;
+  background: #FAF6EE;
+  border: 2px solid rgba(65, 91, 6, 0.25);
+  box-shadow:
+    -24px 36px 68px rgba(52, 42, 22, 0.24),
+    0 10px 24px rgba(52, 42, 22, 0.12);
+  transform: rotate(2.4deg);
+}
+.slab-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0D0E12;
+  border: 2px solid #2A3B05;
+}
+.slab-screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  display: block;
+}
+
+/* Physical Circular Crystal Optical Loupe cleanly framing full 'Learned · 0 tokens' + 'Click Export PDF' */
+.loupe {
+  position: absolute;
+  right: 268px;
+  bottom: 72px;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  padding: 11px;
+  background: linear-gradient(145deg, #4F6E08 0%, #2A3B05 55%, #658C0A 100%);
+  box-shadow:
+    -18px 28px 58px rgba(31, 44, 5, 0.42),
+    inset 0 2px 4px rgba(255, 255, 255, 0.45);
+  z-index: 15;
+}
+.loupe-glass {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #777D85;
+  position: relative;
+  border: 3px solid rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.loupe-glass img {
+  width: 108%;
+  height: auto;
+  display: block;
+  transform: translateX(4%);
+}
+.loupe-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.30) 0%, transparent 48%);
+  pointer-events: none;
+}
+.loupe-handle {
+  position: absolute;
+  right: 528px;
+  bottom: 46px;
+  width: 96px;
+  height: 22px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #1E2B04, #415B06);
+  transform: rotate(-38deg);
+  box-shadow: 0 10px 22px rgba(31, 44, 5, 0.35);
+  z-index: 14;
+}
+</style>
+</head>
+<body>
+  <svg class="paper-grain" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+    <filter id="oatGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <rect width="1280" height="720" filter="url(#oatGrain)"/>
+  </svg>
+  <div class="slab-wrap">
+    <div class="slab-screen">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/playbooks-tight.png" alt="Knowledge Graph Playbooks">
+    </div>
+  </div>
+  <div class="loupe-handle"></div>
+  <div class="loupe">
+    <div class="loupe-glass">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/tier0-badge-zoom.png" alt="Zero Tokens Zoom">
+      <div class="loupe-sheen"></div>
+    </div>
+  </div>
+</body>
+</html>

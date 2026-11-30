@@ -1,0 +1,311 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 2400px;
+  height: 1500px;
+  overflow: hidden;
+  font-family: "Inter", sans-serif;
+  background:
+    radial-gradient(1200px 760px at 14% 8%, rgba(79, 70, 229, 0.085), transparent 65%),
+    radial-gradient(1100px 800px at 88% 82%, rgba(16, 185, 129, 0.075), transparent 62%),
+    linear-gradient(165deg, #F8F9FD 0%, #EFF1F8 52%, #E8ECF6 100%);
+  color: #0F172A;
+  position: relative;
+}
+/* Architectural hairline drafting grid */
+.grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.032) 1px, transparent 1px);
+  background-size: 96px 96px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 40%, transparent 100%);
+}
+.header {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 68px 104px 0 104px;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(39, 24, 126, 0.14);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #27187E;
+  margin-bottom: 18px;
+}
+.eyebrow .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+}
+h1 {
+  font-family: "Inter Tight", sans-serif;
+  font-size: 84px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  color: #0B1020;
+}
+h1 span {
+  color: #3730A3;
+}
+.subtitle {
+  margin-top: 14px;
+  font-size: 24px;
+  font-weight: 500;
+  color: #475569;
+  letter-spacing: -0.01em;
+}
+.pills {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.pill {
+  padding: 12px 22px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
+  font-size: 17px;
+  font-weight: 600;
+  color: #1E293B;
+}
+.pill strong {
+  color: #27187E;
+}
+
+/* Centerpiece Machined Studio Display */
+.stage {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 1120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 46px;
+}
+.monitor-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.monitor-bezel {
+  width: 1520px;
+  height: 874px;
+  padding: 18px;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #272B36 0%, #11141B 48%, #1C2029 100%);
+  box-shadow:
+    0 52px 110px -24px rgba(15, 23, 42, 0.34),
+    0 20px 44px -12px rgba(15, 23, 42, 0.18),
+    0 0 0 2.5px rgba(203, 213, 225, 0.78),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.65);
+  position: relative;
+}
+.webcam {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0A0D12;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.12);
+}
+.screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #F4F6FA;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+}
+.screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+.screen-glare {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(124deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 34%, transparent 52%);
+  pointer-events: none;
+}
+.monitor-chin {
+  width: 1520px;
+  height: 36px;
+  margin-top: -12px;
+  border-radius: 0 0 26px 26px;
+  background: linear-gradient(180deg, #E2E6EF 0%, #CFD5E2 55%, #B8C0D0 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.75),
+    0 24px 48px rgba(15, 23, 42, 0.16);
+  position: relative;
+  z-index: -1;
+}
+.stand-neck {
+  width: 240px;
+  height: 98px;
+  background: linear-gradient(90deg, #BCC4D4 0%, #EAEEF6 26%, #D7DDE9 55%, #AEB7C8 100%);
+  clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%);
+  box-shadow: inset 0 10px 18px rgba(15, 23, 42, 0.18);
+}
+.stand-foot {
+  width: 470px;
+  height: 18px;
+  border-radius: 6px 6px 12px 12px;
+  background: linear-gradient(180deg, #F1F4FA 0%, #CBD2E0 65%, #9CA6B9 100%);
+  box-shadow:
+    0 18px 34px rgba(15, 23, 42, 0.22),
+    0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+/* Floating Foreground Callout Cards (Real UI Crops) */
+.callout {
+  position: absolute;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px);
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 34px 74px -14px rgba(15, 23, 42, 0.25),
+    0 10px 26px -6px rgba(39, 24, 126, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+  padding: 16px;
+  z-index: 10;
+}
+.callout-left {
+  left: 84px;
+  bottom: 132px;
+  width: 724px;
+  transform: rotate(-1.3deg);
+}
+.callout-right {
+  right: 84px;
+  bottom: 158px;
+  width: 684px;
+  transform: rotate(1.3deg);
+}
+.callout-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px 12px 8px;
+}
+.callout-tag {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #3730A3;
+}
+.callout-metric {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.13);
+  color: #047857;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+.callout-metric.indigo {
+  background: rgba(79, 70, 229, 0.12);
+  color: #3730A3;
+}
+.callout-frame {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: #F8FAFC;
+}
+.callout-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+</style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="header">
+    <div>
+      <div class="eyebrow"><span class="dot"></span>GUIDELENS v2.3 · WINDOWS ON-SCREEN COPILOT</div>
+      <h1>See. Point. <span>Guide.</span> Remember.</h1>
+      <div class="subtitle">True Windows DWM Acrylic glass, live UIA reticle lock, and zero-token compiled workflows.</div>
+    </div>
+    <div class="pills">
+      <div class="pill"><strong>Tier-0</strong> · 0 LLM Tokens</div>
+      <div class="pill"><strong>DWM</strong> · Acrylic Glass</div>
+      <div class="pill"><strong>Rust</strong> + Tauri v2</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="monitor-wrap">
+      <div class="monitor-bezel">
+        <div class="webcam"></div>
+        <div class="screen">
+          <img src="file:///E:/GuideLens/demo-video/all-app-screenshots/live-acrylic-bar.png" alt="GuideLens Acrylic Bar">
+          <div class="screen-glare"></div>
+        </div>
+      </div>
+      <div class="monitor-chin"></div>
+      <div class="stand-neck"></div>
+      <div class="stand-foot"></div>
+    </div>
+
+    <div class="callout callout-left">
+      <div class="callout-label">
+        <span class="callout-tag">01 · 1-Click Default Options Replay</span>
+        <span class="callout-metric">LEARNED · 0 TOKENS</span>
+      </div>
+      <div class="callout-frame">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-tier0-card.png" alt="Tier 0 Replay">
+      </div>
+    </div>
+
+    <div class="callout callout-right">
+      <div class="callout-label">
+        <span class="callout-tag">02 · Live UIA Reticle &amp; Mochi Loupe</span>
+        <span class="callout-metric indigo">2.5× MAGNIFIER · STEP 1/2</span>
+      </div>
+      <div class="callout-frame">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-reticle-loupe.png" alt="Live Reticle Lock">
+      </div>
+    </div>
+  </div>
+</body>
+</html>

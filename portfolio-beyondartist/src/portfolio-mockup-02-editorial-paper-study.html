@@ -1,0 +1,257 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Inter+Tight:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 2400px;
+  height: 1500px;
+  overflow: hidden;
+  font-family: "Inter", sans-serif;
+  background:
+    radial-gradient(1200px 800px at 84% 12%, rgba(255, 252, 244, 0.85), transparent 60%),
+    linear-gradient(158deg, #F4ECE1 0%, #EDE3D5 55%, #E3D6C4 100%);
+  color: #1D260A;
+  position: relative;
+}
+/* Soft diagonal architectural window-blind sunlight cast across warm oat wall (PIN-3-080) */
+.sun-slats {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -28deg,
+    rgba(255, 252, 245, 0.26) 0px,
+    rgba(255, 252, 245, 0.26) 110px,
+    rgba(88, 72, 48, 0.045) 110px,
+    rgba(88, 72, 48, 0.045) 230px
+  );
+  filter: blur(22px);
+  pointer-events: none;
+  z-index: 1;
+}
+/* Subtle museum cotton-paper texture (FND-083) */
+.paper-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 80;
+}
+
+.canvas {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  padding: 76px 96px;
+  display: grid;
+  grid-template-columns: 620px 1fr;
+  gap: 72px;
+  align-items: center;
+}
+
+/* Left Architectural Monograph Editorial Column */
+.editorial {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.folio {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 2px solid #2A3B05;
+  padding-top: 16px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #415B06;
+  text-transform: uppercase;
+}
+.title-block h1 {
+  font-family: "Inter Tight", sans-serif;
+  font-size: 86px;
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  color: #161F05;
+}
+.title-block h1 span {
+  color: #415B06;
+}
+.title-block p {
+  margin-top: 24px;
+  font-size: 22px;
+  line-height: 1.5;
+  color: #494A3F;
+  font-weight: 500;
+}
+.loupe-study {
+  margin-top: 32px;
+  background: rgba(255, 253, 249, 0.85);
+  border: 1.5px solid rgba(65, 91, 6, 0.22);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: 0 24px 52px rgba(48, 40, 26, 0.10);
+}
+.loupe-cap {
+  display: flex;
+  justify-content: space-between;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #415B06;
+  margin-bottom: 12px;
+}
+.loupe-img {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(29, 38, 10, 0.12);
+}
+.loupe-img img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.index-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 26px;
+  border-top: 1px solid rgba(29, 38, 10, 0.2);
+  padding-top: 22px;
+}
+.idx-item .num {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: #415B06;
+  font-weight: 600;
+}
+.idx-item .txt {
+  margin-top: 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #1B2408;
+}
+
+/* Right Gallery-Mounted Tactile Display Frame (PIN-3-080) */
+.gallery-frame-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gallery-mat {
+  width: 100%;
+  padding: 28px;
+  border-radius: 26px;
+  background: #FAF6F0;
+  border: 1.5px solid rgba(110, 96, 76, 0.24);
+  box-shadow:
+    0 52px 110px -22px rgba(56, 44, 24, 0.26),
+    0 18px 40px -10px rgba(56, 44, 24, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+.anodized-bezel {
+  width: 100%;
+  padding: 14px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #2C3028 0%, #171A15 60%, #242820 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+.screen {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  background: #F4F6FA;
+}
+.screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mat-footer {
+  margin-top: 22px;
+  padding: 0 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13.5px;
+  color: #5C594B;
+}
+.mat-footer strong {
+  color: #2A3B05;
+}
+</style>
+</head>
+<body>
+  <div class="sun-slats"></div>
+  <svg class="paper-grain" width="2400" height="1500" viewBox="0 0 2400 1500" xmlns="http://www.w3.org/2000/svg">
+    <filter id="paperFiber" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <rect width="2400" height="1500" filter="url(#paperFiber)"/>
+  </svg>
+
+  <div class="canvas">
+    <section class="editorial">
+      <div class="folio">
+        <span>PLATE 02 · PRECISION GROUNDING</span>
+        <span>GUIDELENS v2.3</span>
+      </div>
+
+      <div class="title-block">
+        <h1>Eyes for <span>Windows.</span></h1>
+        <p>Instead of guessing pixel coordinates, GuideLens snaps a hairline reticle directly onto live Windows UI Automation controls with a 2.5× optical loupe and click-through auto-advance.</p>
+
+        <div class="loupe-study">
+          <div class="loupe-cap">
+            <span>FIG 2.1 · 2.5× MAGNIFIER + MOCHI RETICLE</span>
+            <span>STEP 1/2 LOCK</span>
+          </div>
+          <div class="loupe-img">
+            <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/reticle-loupe-tight.png" alt="Live UIA Reticle Magnifier">
+          </div>
+        </div>
+      </div>
+
+      <div class="index-grid">
+        <div class="idx-item"><div class="num">01 / GROUNDING</div><div class="txt">Live IUIAutomation Snap</div></div>
+        <div class="idx-item"><div class="num">02 / OPTICS</div><div class="txt">2.5× Click-Through Loupe</div></div>
+        <div class="idx-item"><div class="num">03 / COMPANION</div><div class="txt">Mochi · Byte · Sora · Flow</div></div>
+        <div class="idx-item"><div class="num">04 / LATENCY</div><div class="txt">0-Token Cached Replay</div></div>
+      </div>
+    </section>
+
+    <section class="gallery-frame-wrap">
+      <div class="gallery-mat">
+        <div class="anodized-bezel">
+          <div class="screen">
+            <img src="file:///E:/GuideLens/demo-video/all-app-screenshots/live-overlay-reticle.png" alt="Full Live Overlay Reticle">
+          </div>
+        </div>
+        <div class="mat-footer">
+          <span><strong>FIG 2.0</strong> — LIVE DESKTOP WALKTHROUGH OVERLAY (2560×1440 CAPTURE)</span>
+          <span>WINDOWS 10/11 · RUST + TAURI v2</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

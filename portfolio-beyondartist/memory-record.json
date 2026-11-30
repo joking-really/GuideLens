@@ -1,0 +1,62 @@
+{
+  "id": "guidelens-portfolio-kit-v23",
+  "title": "GuideLens v2.3 — BeyondArtist Portfolio Mockup & Thumbnail Kit",
+  "kind": "decision",
+  "status": "draft",
+  "tags": [
+    "PIN-4-018",
+    "PIN-3-080",
+    "FND-084",
+    "FND-083",
+    "FND-026",
+    "FND-024",
+    "FND-013",
+    "THUMB-052",
+    "SYS-001",
+    "SYS-004",
+    "SYS-009",
+    "SYS-011",
+    "SYS-021",
+    "SYS-022",
+    "SYS-023",
+    "portfolio",
+    "mockup",
+    "youtube-thumbnail",
+    "guidelens-v2.3"
+  ],
+  "text": "Created a 6-piece BeyondArtist portfolio kit (3 art-directed 2400x1500 case-study mockups + 3 radically distinct 1280x720 packaged thumbnails). Native image-generator hit HTTP 429 ResourceExhausted (resets ~3h5m) and no image plugins were connected; routed transparently to BeyondArtist Step-3 real-asset editorial composition combining 2.5K live GuideLens captures and real alpine dusk photography (hero-dusk.jpg) with PIN-4-018 frosted spine, PIN-3-080 museum daylight framing, FND-084 depth typography, and FND-026/FND-024/FND-013 palettes. All 3 portfolio thumbnails passed every measured Quality Gate check against BOTH v2.2 and v2.3 thumbnail histories (p1: 10.4:1 contrast, 14.0px phone size, 0.48 repetition; p2: 7.9:1, 15.9px, 0.64 repetition; p3: 5.7:1, 21.5px, 0.70 repetition). Visual critique repaired P1 text wrap/crop, P2 loupe magnification & SVG grain bounds, and Mockup 3 right-edge clip before final packaging.",
+  "data": {
+    "source_ids": [
+      "PIN-4-018",
+      "PIN-3-080",
+      "FND-084",
+      "FND-083",
+      "FND-026",
+      "FND-024",
+      "FND-013",
+      "THUMB-052",
+      "SYS-001",
+      "SYS-004",
+      "SYS-009",
+      "SYS-011",
+      "SYS-021",
+      "SYS-022",
+      "SYS-023"
+    ],
+    "creation_route": "Step 3 editorial composition (native image-generator HTTP 429 quota exhausted; no connected image plugins)",
+    "mockups": [
+      "E:\\GuideLens\\portfolio-beyondartist\\mockups\\portfolio-mockup-01-atmospheric-glass.png",
+      "E:\\GuideLens\\portfolio-beyondartist\\mockups\\portfolio-mockup-02-editorial-paper-study.png",
+      "E:\\GuideLens\\portfolio-beyondartist\\mockups\\portfolio-mockup-03-obsidian-stack.png"
+    ],
+    "thumbnails": [
+      "E:\\GuideLens\\portfolio-beyondartist\\thumbnails\\ready\\p1-cobalt-split-spine\\p1-cobalt-split-spine-1280x720.jpg",
+      "E:\\GuideLens\\portfolio-beyondartist\\thumbnails\\ready\\p2-oat-monograph-loupe\\p2-oat-monograph-loupe-1280x720.jpg",
+      "E:\\GuideLens\\portfolio-beyondartist\\thumbnails\\ready\\p3-dusk-acrylic-cinema\\p3-dusk-acrylic-cinema-1280x720.jpg"
+    ]
+  },
+  "provenance": {
+    "kind": "agent-decision",
+    "reference": "BeyondArtist Design Memory (PIN-4-018, PIN-3-080, FND-084, FND-083, FND-026, FND-024, FND-013, THUMB-052, SYS-001..SYS-023)"
+  }
+}
