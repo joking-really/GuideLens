@@ -1,0 +1,25 @@
+{
+  "platform": "youtube-thumbnail",
+  "files": [
+    {
+      "file": "p1-cobalt-split-spine-master.png",
+      "bytes": 454395,
+      "sha256": "2f8e35728e368fbf6676b06c2282c61ad71e478ae4599262f896d4c18c5d3d27"
+    },
+    {
+      "file": "p1-cobalt-split-spine-1280x720.jpg",
+      "bytes": 154991,
+      "sha256": "2a06512d5c890af59caef7e5e83acf0ca42312364f9023a6912abb65c3fa94ad"
+    },
+    {
+      "file": "p1-cobalt-split-spine-phone-preview.jpg",
+      "bytes": 13465,
+      "sha256": "9a10b42baa6176b0d027207d24403b38d3a69ba32d9bc57c462ede5f80687e34"
+    },
+    {
+      "file": "p1-cobalt-split-spine.html",
+      "bytes": 2041,
+      "sha256": "86816f929e1e79a2d605faaadba154823fcae0c41396c50818342acc387d3425"
+    }
+  ]
+}

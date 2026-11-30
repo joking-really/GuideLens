@@ -1,0 +1,25 @@
+{
+  "platform": "youtube-thumbnail",
+  "files": [
+    {
+      "file": "p3-dusk-acrylic-cinema-master.png",
+      "bytes": 554382,
+      "sha256": "4f575497c87f59252e3ba9d3374c46172cbe999edb099ed661e48ac878b9e96f"
+    },
+    {
+      "file": "p3-dusk-acrylic-cinema-1280x720.jpg",
+      "bytes": 151086,
+      "sha256": "eed86a88309bbb32f988e0d17394a936daf127c16eeec6a4fada68b704fe1147"
+    },
+    {
+      "file": "p3-dusk-acrylic-cinema-phone-preview.jpg",
+      "bytes": 12743,
+      "sha256": "47a0a6c3cf015ec53339673de92c4923b13455f89a5ca11f4bd495e02d88ac69"
+    },
+    {
+      "file": "p3-dusk-acrylic-cinema.html",
+      "bytes": 2050,
+      "sha256": "7db3e44b2fd64d0df33f01215379093bf647b7f3d575f477f64c9023e7bf723c"
+    }
+  ]
+}

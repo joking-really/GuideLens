@@ -1,0 +1,33 @@
+{
+  "width": 1280,
+  "height": 720,
+  "background": "#003566",
+  "blocks": [
+    {
+      "text": "NO MORE",
+      "x": 48,
+      "y": 196,
+      "width": 520,
+      "size": 98,
+      "weight": 900,
+      "font": "Archivo",
+      "color": "#FFFFFF",
+      "line_height": 0.96,
+      "tracking": "-0.045em",
+      "shadow": "0 8px 26px rgba(0,0,0,0.40)"
+    },
+    {
+      "text": "ALT-TAB.",
+      "x": 48,
+      "y": 312,
+      "width": 520,
+      "size": 108,
+      "weight": 900,
+      "font": "Archivo",
+      "color": "#FFC300",
+      "line_height": 0.96,
+      "tracking": "-0.045em",
+      "shadow": "0 8px 26px rgba(0,0,0,0.42)"
+    }
+  ]
+}

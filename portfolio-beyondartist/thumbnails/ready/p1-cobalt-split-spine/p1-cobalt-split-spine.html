@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Editable design</title><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800;900&display=block" rel="stylesheet"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:1280px;height:720px;overflow:hidden;background:#003566}img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.block{position:absolute;white-space:normal}</style></head><body><img src="p1-cobalt-split-spine-art.png" alt=""><div class="block" lang="en" dir="ltr" data-font="Archivo" data-text="NO MORE" style="left:48px;top:196px;width:520px;font-family:&quot;Archivo&quot;,sans-serif;font-size:98px;font-weight:900;line-height:0.96;letter-spacing:-0.045em;word-spacing:normal;color:#FFFFFF;text-align:left;direction:ltr;text-transform:none;text-shadow:0 8px 26px rgba(0,0,0,0.40);background:transparent;padding:0;transform:none">NO MORE</div><div class="block" lang="en" dir="ltr" data-font="Archivo" data-text="ALT-TAB." style="left:48px;top:312px;width:520px;font-family:&quot;Archivo&quot;,sans-serif;font-size:108px;font-weight:900;line-height:0.96;letter-spacing:-0.045em;word-spacing:normal;color:#FFC300;text-align:left;direction:ltr;text-transform:none;text-shadow:0 8px 26px rgba(0,0,0,0.42);background:transparent;padding:0;transform:none">ALT-TAB.</div><script>
+document.fonts.ready.then(function () {
+  var blocks = [].map.call(document.querySelectorAll('.block'), function (el) {
+    var range = document.createRange(); range.selectNodeContents(el);
+    var r = range.getBoundingClientRect();
+    return {text: el.dataset.text, box: [r.x, r.y, r.width, r.height], font: el.dataset.font,
+            loaded: document.fonts.check(getComputedStyle(el).fontWeight + ' 20px "' + el.dataset.font + '"'),
+            overflow: r.left < -1 || r.top < -1 || r.right > document.body.offsetWidth + 1 || r.bottom > document.body.offsetHeight + 1};
+  });
+  document.body.setAttribute('data-measure', JSON.stringify(blocks));
+});
+</script></body></html>

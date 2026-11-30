@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Editable design</title><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700;800;900&display=block" rel="stylesheet"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:1280px;height:720px;overflow:hidden;background:#F0E6DA}img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.block{position:absolute;white-space:normal}</style></head><body><img src="p2-oat-monograph-loupe-art.png" alt=""><div class="block" lang="en" dir="ltr" data-font="Inter Tight" data-text="EYES FOR" style="left:48px;top:192px;width:540px;font-family:&quot;Inter Tight&quot;,sans-serif;font-size:106px;font-weight:900;line-height:0.95;letter-spacing:-0.045em;word-spacing:normal;color:#161F05;text-align:left;direction:ltr;text-transform:none;text-shadow:none;background:transparent;padding:0;transform:none">EYES FOR</div><div class="block" lang="en" dir="ltr" data-font="Inter Tight" data-text="WINDOWS." style="left:48px;top:318px;width:540px;font-family:&quot;Inter Tight&quot;,sans-serif;font-size:100px;font-weight:900;line-height:0.95;letter-spacing:-0.045em;word-spacing:normal;color:#415B06;text-align:left;direction:ltr;text-transform:none;text-shadow:none;background:transparent;padding:0;transform:none">WINDOWS.</div><script>
+document.fonts.ready.then(function () {
+  var blocks = [].map.call(document.querySelectorAll('.block'), function (el) {
+    var range = document.createRange(); range.selectNodeContents(el);
+    var r = range.getBoundingClientRect();
+    return {text: el.dataset.text, box: [r.x, r.y, r.width, r.height], font: el.dataset.font,
+            loaded: document.fonts.check(getComputedStyle(el).fontWeight + ' 20px "' + el.dataset.font + '"'),
+            overflow: r.left < -1 || r.top < -1 || r.right > document.body.offsetWidth + 1 || r.bottom > document.body.offsetHeight + 1};
+  });
+  document.body.setAttribute('data-measure', JSON.stringify(blocks));
+});
+</script></body></html>

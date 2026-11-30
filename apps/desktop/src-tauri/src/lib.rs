@@ -10,6 +10,7 @@ pub mod overlay;
 pub mod screenday;
 pub mod session;
 pub mod types;
+pub mod voice_stt;
 pub mod window_glass;
 
 use crate::db::DbState;
@@ -177,6 +178,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "quit" => {
                 input::stop_input_hooks();
+                voice_stt::stop_native_stt_handle(app);
                 let _ = overlay::clear_overlay_state(app);
                 bridge::remove_bridge_manifest();
                 app.exit(0);
@@ -216,6 +218,7 @@ pub fn run() {
         .manage(brain::BrainState::new())
         .manage(LiveSessionManager::new())
         .manage(ScreenDayState::new())
+        .manage(voice_stt::NativeSttState::new())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -338,6 +341,9 @@ pub fn run() {
             window_glass::set_bar_glass,
             window_glass::save_bar_position,
             window_glass::clamp_bar_position,
+            voice_stt::start_native_stt,
+            voice_stt::pause_native_stt,
+            voice_stt::stop_native_stt,
             screenday::screenday_set_enabled,
             screenday::screenday_status,
             screenday::screenday_capture_now,

@@ -1,0 +1,248 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  font-family: "Inter", sans-serif;
+  background:
+    radial-gradient(960px 580px at 8% 4%, rgba(99, 102, 241, 0.14), transparent 62%),
+    radial-gradient(920px 620px at 92% 96%, rgba(16, 185, 129, 0.12), transparent 62%),
+    #0A0D14;
+  color: #F8FAFC;
+  padding: 44px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #4F46E5, #10B981);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Inter Tight", sans-serif;
+  font-weight: 900;
+  font-size: 24px;
+  color: #FFFFFF;
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.35);
+}
+.brand-text h1 {
+  font-family: "Inter Tight", sans-serif;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.brand-text p {
+  margin-top: 4px;
+  font-size: 15px;
+  color: #94A3B8;
+}
+.url-pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 15px;
+  font-weight: 600;
+  color: #CBD5E1;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.bento {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: 1.05fr 0.95fr;
+  gap: 22px;
+  min-height: 0;
+}
+.card {
+  border-radius: 22px;
+  background: rgba(17, 22, 33, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  padding: 22px 24px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.card.light-accent {
+  background: linear-gradient(160deg, #F5F6FC 0%, #E8ECF6 100%);
+  color: #0F172A;
+  border-color: rgba(255, 255, 255, 0.75);
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+.card-title {
+  font-family: "Inter Tight", sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.card-sub {
+  font-size: 13.5px;
+  color: #94A3B8;
+  margin-top: 2px;
+}
+.light-accent .card-sub {
+  color: #475569;
+}
+.chip {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.14);
+  color: #34D399;
+  white-space: nowrap;
+}
+.light-accent .chip {
+  background: rgba(55, 48, 163, 0.11);
+  color: #3730A3;
+}
+.shot-box {
+  flex: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0B0E14;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.light-accent .shot-box {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: #FFFFFF;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.10);
+}
+.shot-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+.shot-box.contain img {
+  object-fit: contain;
+  background: #F4F6FA;
+}
+
+.c-acrylic { grid-column: span 7; }
+.c-playbooks { grid-column: span 5; }
+.c-reticle { grid-column: span 4; }
+.c-companions { grid-column: span 4; }
+.c-privacy { grid-column: span 4; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">G</div>
+      <div class="brand-text">
+        <h1>GuideLens v2.3 — Screen-Aware Windows AI</h1>
+        <p>Built with Rust, Tauri v2, React 18, SQLite &amp; Windows IUIAutomation</p>
+      </div>
+    </div>
+    <div class="url-pill">github.com/joking-really/GuideLens</div>
+  </div>
+
+  <div class="bento">
+    <div class="card light-accent c-acrylic">
+      <div class="card-head">
+        <div>
+          <div class="card-title">True Windows DWM Acrylic Glass &amp; 0-Token Replay</div>
+          <div class="card-sub">Sheer translucent floating capsule stays sharp over bright workspaces and replays verified flows in zero tokens</div>
+        </div>
+        <span class="chip">TIER-0 · 0 TOKENS</span>
+      </div>
+      <div class="shot-box">
+        <img src="file:///E:/GuideLens/demo-video/all-app-screenshots/live-default-options-tier0.png" style="object-position: center 4%;" alt="Acrylic Bar">
+      </div>
+    </div>
+
+    <div class="card c-playbooks">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Graphify-Inspired Playbooks</div>
+          <div class="card-sub">Verified workflows compiled from your 4-tier Knowledge Graph</div>
+        </div>
+        <span class="chip">24,800 TOKENS SAVED</span>
+      </div>
+      <div class="shot-box">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-playbooks.png" style="object-position: center top;" alt="Playbooks">
+      </div>
+    </div>
+
+    <div class="card light-accent c-reticle">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Live UIA Reticle &amp; 2.5× Loupe</div>
+          <div class="card-sub">Click-through auto-advance onto exact controls</div>
+        </div>
+        <span class="chip">2.5× LOUPE</span>
+      </div>
+      <div class="shot-box contain">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-reticle-loupe.png" alt="Reticle">
+      </div>
+    </div>
+
+    <div class="card c-companions">
+      <div class="card-head">
+        <div>
+          <div class="card-title">4 Living Companions</div>
+          <div class="card-sub">Mochi, Byte, Sora &amp; Flow + 8.0 MB local voice</div>
+        </div>
+        <span class="chip">OFFLINE TTS</span>
+      </div>
+      <div class="shot-box">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-companions.png" style="object-position: center top;" alt="Companions">
+      </div>
+    </div>
+
+    <div class="card c-privacy">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Glass Tint &amp; Privacy Shield</div>
+          <div class="card-sub">Tunable Acrylic opacity + auto-blocked vaults</div>
+        </div>
+        <span class="chip">LOCAL-FIRST</span>
+      </div>
+      <div class="shot-box">
+        <img src="file:///E:/GuideLens/mockups/crops/crop-settings-glass.png" style="object-position: center top;" alt="Settings">
+      </div>
+    </div>
+  </div>
+</body>
+</html>

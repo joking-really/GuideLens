@@ -1,0 +1,25 @@
+{
+  "platform": "youtube-thumbnail",
+  "files": [
+    {
+      "file": "p2-oat-monograph-loupe-master.png",
+      "bytes": 913756,
+      "sha256": "6237a3ccdfa0ffd09f26f11f1eba371ad7822e955c01d7d1c5ff4efde9afc5d8"
+    },
+    {
+      "file": "p2-oat-monograph-loupe-1280x720.jpg",
+      "bytes": 211257,
+      "sha256": "e30278026878048061422bff9dedae5bf35d38ff65a646474578aaff04067e55"
+    },
+    {
+      "file": "p2-oat-monograph-loupe-phone-preview.jpg",
+      "bytes": 13323,
+      "sha256": "9bfba286d0bd2513a227a0be431f2814fbdc034fec65edb051147e00c5e0bbef"
+    },
+    {
+      "file": "p2-oat-monograph-loupe.html",
+      "bytes": 2015,
+      "sha256": "de8f8ca0fa66072fcccc729f515fc348538b9f61f006d8780239676cb1a7130b"
+    }
+  ]
+}

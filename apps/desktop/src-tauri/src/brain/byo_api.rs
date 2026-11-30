@@ -1,5 +1,5 @@
-//! Bring-Your-Own API key provider supporting Gemini, OpenAI, Anthropic, Groq, OpenRouter,
-//! DeepSeek, and Custom OpenAI-compatible endpoints (`settings.custom_api_base_url`).
+//! Bring-Your-Own API key provider supporting CoArena, Gemini, OpenAI, Anthropic, Groq,
+//! OpenRouter, DeepSeek, and Custom OpenAI-compatible endpoints (`settings.custom_api_base_url`).
 //! API keys are read from Windows Credential Manager (`SecretStore`) and never logged.
 
 use crate::brain::agent_cli::{self, AgentCliProvider, AgentId};
@@ -23,6 +23,7 @@ use tauri::State;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ByoProviderId {
+    CoArena,
     Gemini,
     OpenAi,
     Anthropic,
@@ -35,6 +36,7 @@ pub enum ByoProviderId {
 impl ByoProviderId {
     pub fn from_str_id(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "coarena" | "coarena.ai" => Some(Self::CoArena),
             "gemini" => Some(Self::Gemini),
             "openai" => Some(Self::OpenAi),
             "anthropic" => Some(Self::Anthropic),
@@ -48,6 +50,7 @@ impl ByoProviderId {
 
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::CoArena => "coarena",
             Self::Gemini => "gemini",
             Self::OpenAi => "openai",
             Self::Anthropic => "anthropic",
@@ -60,6 +63,7 @@ impl ByoProviderId {
 
     pub fn default_model(&self) -> &'static str {
         match self {
+            Self::CoArena => "gpt-6-luna",
             Self::Gemini => "gemini-2.5-flash",
             Self::OpenAi => "gpt-4o-mini",
             Self::Anthropic => "claude-3-5-sonnet-latest",
@@ -72,6 +76,7 @@ impl ByoProviderId {
 
     pub fn default_base_url(&self) -> &'static str {
         match self {
+            Self::CoArena => "https://coarena.ai/api/v1",
             Self::Gemini => "https://generativelanguage.googleapis.com",
             Self::OpenAi => "https://api.openai.com/v1",
             Self::Anthropic => "https://api.anthropic.com/v1",
@@ -417,30 +422,48 @@ impl ByoApiProvider {
             payload["response_format"] = json!({ "type": "json_object" });
         }
 
-        let mut builder = self
-            .client
-            .post(&url)
-            .timeout(Duration::from_secs(30))
-            .header("User-Agent", "GuideLens/2.0")
-            .json(&payload);
+        let send_request = |body_payload: &Value| {
+            let mut builder = self
+                .client
+                .post(&url)
+                .timeout(Duration::from_secs(30))
+                .header("User-Agent", "GuideLens/2.0")
+                .json(body_payload);
 
-        if !self.api_key.trim().is_empty() {
-            builder = builder.bearer_auth(&self.api_key);
-        }
+            if !self.api_key.trim().is_empty() {
+                builder = builder.bearer_auth(&self.api_key);
+            }
 
-        if self.provider == ByoProviderId::OpenRouter {
-            builder = builder
-                .header("HTTP-Referer", "https://guidelens.app")
-                .header("X-Title", "GuideLens");
-        }
+            if self.provider == ByoProviderId::OpenRouter {
+                builder = builder
+                    .header("HTTP-Referer", "https://guidelens.app")
+                    .header("X-Title", "GuideLens");
+            }
 
-        let resp = builder
-            .send()
+            builder.send()
+        };
+
+        let resp = send_request(&payload)
             .await
             .map_err(|e| self.map_transport_error(e))?;
 
-        let status = resp.status().as_u16();
-        let body = resp.text().await.unwrap_or_default();
+        let mut status = resp.status().as_u16();
+        let mut body = resp.text().await.unwrap_or_default();
+
+        if json_mode
+            && (status == 400 || status == 422)
+            && body.to_ascii_lowercase().contains("response_format")
+        {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.remove("response_format");
+            }
+            let retry_resp = send_request(&payload)
+                .await
+                .map_err(|e| self.map_transport_error(e))?;
+            status = retry_resp.status().as_u16();
+            body = retry_resp.text().await.unwrap_or_default();
+        }
+
         if !(200..300).contains(&status) {
             return Err(self.map_http_error(status, &body));
         }
@@ -505,7 +528,8 @@ impl ByoApiProvider {
         match self.provider {
             ByoProviderId::Gemini => self.call_gemini(&req, false).await,
             ByoProviderId::Anthropic => self.call_anthropic(&req, false).await,
-            ByoProviderId::OpenAi
+            ByoProviderId::CoArena
+            | ByoProviderId::OpenAi
             | ByoProviderId::Groq
             | ByoProviderId::OpenRouter
             | ByoProviderId::DeepSeek
@@ -540,7 +564,8 @@ impl BrainProvider for ByoApiProvider {
         let raw_text = match self.provider {
             ByoProviderId::Gemini => self.call_gemini(req, true).await?,
             ByoProviderId::Anthropic => self.call_anthropic(req, true).await?,
-            ByoProviderId::OpenAi
+            ByoProviderId::CoArena
+            | ByoProviderId::OpenAi
             | ByoProviderId::Groq
             | ByoProviderId::OpenRouter
             | ByoProviderId::DeepSeek
@@ -623,7 +648,7 @@ pub async fn test_brain_connection_impl(
             let pid = provider
                 .and_then(ByoProviderId::from_str_id)
                 .or_else(|| settings.byo_provider.as_deref().and_then(ByoProviderId::from_str_id))
-                .unwrap_or(ByoProviderId::OpenAi);
+                .unwrap_or(ByoProviderId::CoArena);
 
             let effective_model = model
                 .map(str::trim)
@@ -1132,6 +1157,7 @@ mod tests {
     #[tokio::test]
     async fn openai_groq_openrouter_deepseek_custom_parse_and_map_errors() {
         for pid in [
+            ByoProviderId::CoArena,
             ByoProviderId::OpenAi,
             ByoProviderId::Groq,
             ByoProviderId::OpenRouter,
@@ -1288,8 +1314,9 @@ mod tests {
         let ant_body = String::from_utf8_lossy(&ant_server.received_requests().await.unwrap()[0].body).into_owned();
         assert!(!ant_body.contains("\"type\":\"image\""));
 
-        // 3. OpenAI, Groq, OpenRouter, DeepSeek, CustomOpenAi omit image_url
+        // 3. CoArena, OpenAI, Groq, OpenRouter, DeepSeek, CustomOpenAi omit image_url
         for pid in [
+            ByoProviderId::CoArena,
             ByoProviderId::OpenAi,
             ByoProviderId::Groq,
             ByoProviderId::OpenRouter,

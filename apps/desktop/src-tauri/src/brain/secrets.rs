@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 pub const KEYRING_SERVICE: &str = "com.guidelens.desktop";
-pub const SUPPORTED_BYO_PROVIDERS: [&str; 7] = [
+pub const SUPPORTED_BYO_PROVIDERS: [&str; 8] = [
+    "coarena",
     "gemini",
     "openai",
     "anthropic",
@@ -341,6 +342,7 @@ mod tests {
         let store = SecretStore::new_memory();
         assert_eq!(store.list_api_key_providers().unwrap(), Vec::<String>::new());
 
+        store.set_api_key("coarena", "coa-fake-test-key").unwrap();
         store.set_api_key("Gemini", "AIza-fake-test-key").unwrap();
         store.set_api_key("openai", "sk-fake-test-key").unwrap();
         store.set_api_key("deepseek", "ds-fake-test-key").unwrap();
@@ -349,7 +351,11 @@ mod tests {
         let providers = store.list_api_key_providers().unwrap();
         assert_eq!(
             providers,
-            vec!["gemini", "openai", "deepseek", "custom_openai"]
+            vec!["coarena", "gemini", "openai", "deepseek", "custom_openai"]
+        );
+        assert_eq!(
+            store.get_api_key("coarena").unwrap().as_deref(),
+            Some("coa-fake-test-key")
         );
         assert_eq!(
             store.get_api_key("gemini").unwrap().as_deref(),
@@ -359,7 +365,7 @@ mod tests {
         store.delete_api_key("gemini").unwrap();
         assert_eq!(
             store.list_api_key_providers().unwrap(),
-            vec!["openai", "deepseek", "custom_openai"]
+            vec!["coarena", "openai", "deepseek", "custom_openai"]
         );
         assert!(store.set_api_key("invalid_provider", "abc").is_err());
 

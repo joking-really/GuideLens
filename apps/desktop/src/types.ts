@@ -65,6 +65,7 @@ export type BrainKind =
 export type BrainMode = "auto" | BrainKind;
 
 export type ApiProvider =
+  | "coarena"
   | "gemini"
   | "openai"
   | "anthropic"
@@ -516,7 +517,7 @@ export interface HistoryDetail {
 export const DEFAULT_SETTINGS: Settings = {
   brain_mode: "auto",
   brain_priority: ["agent_cli", "byo_api", "groq_pro", "local_vlm"],
-  byo_provider: "groq",
+  byo_provider: "coarena",
   byo_model: null,
   agent_id: "claude",
   ollama_model: "qwen2.5vl:3b",
@@ -549,6 +550,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const API_PROVIDER_LABELS: Record<ApiProvider, string> = {
+  coarena: "CoArena",
   gemini: "Gemini",
   openai: "OpenAI",
   anthropic: "Anthropic",

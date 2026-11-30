@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background:
+    radial-gradient(640px 520px at 78% 46%, rgba(255, 195, 0, 0.24), transparent 65%),
+    linear-gradient(128deg, #00274D 0%, #003566 46%, #001B36 100%);
+  position: relative;
+}
+/* Right architectural card stack showing real Acrylic bar + zoomed Mochi 2.5x Reticle & Export PDF */
+.right-stage {
+  position: absolute;
+  right: 44px;
+  top: 94px;
+  width: 608px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  transform: rotate(-1.6deg);
+  z-index: 6;
+}
+.panel-top {
+  width: 100%;
+  border-radius: 18px;
+  background: #F4F7FC;
+  border: 2.5px solid rgba(255, 195, 0, 0.85);
+  box-shadow: -22px 26px 58px rgba(0, 10, 26, 0.65);
+  overflow: hidden;
+}
+.panel-top img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.panel-main {
+  width: 100%;
+  padding: 14px;
+  border-radius: 24px;
+  background: #FFFFFF;
+  border: 3.5px solid #FFC300;
+  box-shadow:
+    -26px 34px 70px rgba(0, 10, 26, 0.72),
+    0 0 0 8px rgba(255, 195, 0, 0.16);
+}
+.panel-main img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  display: block;
+}
+/* PIN-4-018 Frosted Amber-Edged Vertical Spine separating Left Cobalt Space & Right Stage */
+.frost-spine {
+  position: absolute;
+  left: 562px;
+  top: -20px;
+  bottom: -20px;
+  width: 46px;
+  background: linear-gradient(180deg, rgba(255, 195, 0, 0.24), rgba(255, 255, 255, 0.12), rgba(255, 195, 0, 0.20));
+  backdrop-filter: blur(18px);
+  border-left: 2.5px solid rgba(255, 195, 0, 0.9);
+  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  transform: skewX(-4deg);
+  z-index: 8;
+}
+</style>
+</head>
+<body>
+  <div class="frost-spine"></div>
+  <div class="right-stage">
+    <div class="panel-top">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/acrylic-bar-tight.png" alt="GuideLens Bar">
+    </div>
+    <div class="panel-main">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/reticle-macro.png" alt="Live Mochi 2.5x Reticle and Export PDF">
+    </div>
+  </div>
+</body>
+</html>

@@ -35,7 +35,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     settings.brain_mode,
   );
   const [byoProvider, setByoProvider] = useState<ApiProvider>(
-    settings.byo_provider ?? "groq",
+    settings.byo_provider ?? "coarena",
   );
   // Ephemeral input state cleared immediately on save (never persisted in JS state)
   const [apiKeyInput, setApiKeyInput] = useState("");
@@ -206,7 +206,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 {
                   mode: "byo_api",
                   title: "BYO API Key (Free)",
-                  desc: "Use your Gemini, OpenAI, Anthropic, Groq, or OpenRouter key",
+                  desc: "Use your CoArena (gpt-6-luna), Gemini, OpenAI, Anthropic, Groq, or OpenRouter key",
                 },
                 {
                   mode: "agent_cli",

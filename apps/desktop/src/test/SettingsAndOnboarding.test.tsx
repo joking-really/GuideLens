@@ -333,7 +333,7 @@ describe("SettingsView", () => {
     await user.click(screen.getByTestId("save-api-key-btn"));
 
     expect(mocks.invoke).toHaveBeenCalledWith("set_api_key", {
-      provider: "groq",
+      provider: "coarena",
       key: "AIza-secret-demo-key",
       apiKey: "AIza-secret-demo-key",
       api_key: "AIza-secret-demo-key",
@@ -341,7 +341,7 @@ describe("SettingsView", () => {
     // Key must NEVER remain in JS input state after save
     expect(keyInput.value).toBe("");
     expect(screen.getByTestId("api-key-status-msg")).toHaveTextContent(
-      "Groq key saved in Windows Credential Manager.",
+      "CoArena key saved in Windows Credential Manager.",
     );
 
     // Local & Routing sub-tab: Ollama pull + progress event

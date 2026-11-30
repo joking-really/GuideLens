@@ -456,7 +456,7 @@ export const VoiceStudio: React.FC<VoiceStudioProps> = ({
             className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-3 py-1.5 text-[12.5px] text-[#F4F4F5]"
           >
             <option value="web_speech">
-              Web Speech API (Default — Zero Overhead)
+              Windows Native Speech (Default — Offline)
             </option>
             <option value="cloud">
               Cloud Whisper (Groq VAD Hands-Free)

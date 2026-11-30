@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "candidate": "p1-cobalt-split-spine.png",
+      "views": {
+        "dark": "feed-p1-cobalt-split-spine-dark.png",
+        "light": "feed-p1-cobalt-split-spine-light.png"
+      },
+      "real_competitors": 0
+    },
+    {
+      "candidate": "p2-oat-monograph-loupe.png",
+      "views": {
+        "dark": "feed-p2-oat-monograph-loupe-dark.png",
+        "light": "feed-p2-oat-monograph-loupe-light.png"
+      },
+      "real_competitors": 0
+    },
+    {
+      "candidate": "p3-dusk-acrylic-cinema.png",
+      "views": {
+        "dark": "feed-p3-dusk-acrylic-cinema-dark.png",
+        "light": "feed-p3-dusk-acrylic-cinema-light.png"
+      },
+      "real_competitors": 0
+    }
+  ],
+  "where_to_look": "Candidate positions: second phone card, centre of the desktop grid, fourth sidebar card.",
+  "limit": "A private visual comparison. It does not measure real clicks."
+}

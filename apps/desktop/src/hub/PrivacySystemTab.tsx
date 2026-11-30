@@ -404,7 +404,7 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
               }
               className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-2.5 py-1.5 text-[12px] text-[#F4F4F5]"
             >
-              <option value="web_speech">Web Speech API (Default)</option>
+              <option value="web_speech">Windows Native Speech (Default — Offline)</option>
               <option value="whisper_cpp">Local whisper.cpp</option>
               <option value="cloud">Cloud Whisper (BYO Key)</option>
             </select>

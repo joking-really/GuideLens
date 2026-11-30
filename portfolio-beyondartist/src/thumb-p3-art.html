@@ -1,0 +1,119 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background: #000F08;
+  position: relative;
+}
+/* Real dusk cloud-sea photo revealed cleanly on the right 58% */
+.dusk-field {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 790px;
+  background: url("file:///E:/GuideLens/website/assets/hero-dusk.jpg") 65% 42% / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.45) 18%, black 42%, black 100%);
+  filter: contrast(1.12) saturate(1.18) brightness(0.84);
+}
+.dark-fade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #000F08 0%, #000F08 42%, rgba(0, 15, 8, 0.25) 68%, rgba(0, 15, 8, 0.28) 100%),
+    radial-gradient(ellipse 320px 180px at 100% 100%, rgba(0, 15, 8, 0.94) 30%, transparent 100%);
+}
+
+/* Leica-style Smoked Viewfinder Frame holding real crisp Translucent FloatingBar over dusk horizon */
+.viewfinder {
+  position: absolute;
+  right: 54px;
+  top: 132px;
+  width: 632px;
+  height: 392px;
+  border-radius: 26px;
+  background: rgba(8, 14, 14, 0.34);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    -24px 36px 80px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 26px;
+  gap: 18px;
+}
+/* Imperial Crimson (#FB3640) Optical Corner Reticle Brackets */
+.corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-color: #FB3640;
+  border-style: solid;
+  filter: drop-shadow(0 0 14px rgba(251, 54, 64, 0.85));
+}
+.tl { top: -6px; left: -6px; border-width: 6px 0 0 6px; border-radius: 12px 0 0 0; }
+.tr { top: -6px; right: -6px; border-width: 6px 6px 0 0; border-radius: 0 12px 0 0; }
+.bl { bottom: -6px; left: -6px; border-width: 0 0 6px 6px; border-radius: 0 0 0 12px; }
+.br { bottom: -6px; right: -6px; border-width: 0 6px 6px 0; border-radius: 0 0 12px 0; }
+
+.bar-frame {
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+}
+.bar-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.reticle-strip {
+  width: 86%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid rgba(251, 54, 64, 0.65);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+}
+.reticle-strip img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+</style>
+</head>
+<body>
+  <div class="dusk-field"></div>
+  <div class="dark-fade"></div>
+  
+<svg style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90;opacity:0.055;mix-blend-mode:overlay" xmlns="http://www.w3.org/2000/svg">
+  <filter id="baGrain">
+    <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#baGrain)"/>
+</svg>
+
+  <div class="viewfinder">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="bar-frame">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/acrylic-bar-tight.png" alt="Acrylic FloatingBar">
+    </div>
+    <div class="reticle-strip">
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/reticle-loupe-tight.png" alt="Live Reticle">
+    </div>
+  </div>
+</body>
+</html>

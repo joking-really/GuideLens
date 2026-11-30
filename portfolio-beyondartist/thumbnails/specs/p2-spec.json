@@ -1,0 +1,33 @@
+{
+  "width": 1280,
+  "height": 720,
+  "background": "#F0E6DA",
+  "blocks": [
+    {
+      "text": "EYES FOR",
+      "x": 48,
+      "y": 192,
+      "width": 540,
+      "size": 106,
+      "weight": 900,
+      "font": "Inter Tight",
+      "color": "#161F05",
+      "line_height": 0.95,
+      "tracking": "-0.045em",
+      "shadow": "none"
+    },
+    {
+      "text": "WINDOWS.",
+      "x": 48,
+      "y": 318,
+      "width": 540,
+      "size": 100,
+      "weight": 900,
+      "font": "Inter Tight",
+      "color": "#415B06",
+      "line_height": 0.95,
+      "tracking": "-0.045em",
+      "shadow": "none"
+    }
+  ]
+}

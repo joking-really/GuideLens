@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import "../companions/companionAnimations.css";
-import { transcribeAudio } from "../lib/ipc";
+import {
+  isTauriRuntime,
+  onNativeSttStatus,
+  onNativeSttTranscript,
+  pauseNativeStt,
+  startNativeStt,
+  stopNativeStt,
+  transcribeAudio,
+} from "../lib/ipc";
 import type { SttEngine } from "../types";
 
 const ECHO_SETTLE_DELAY_MS = 250;
@@ -31,7 +39,7 @@ interface SpeechRecognitionInstance {
   interimResults: boolean;
   lang: string;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { error?: string; message?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -124,6 +132,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
 }) => {
   const [listening, setListening] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
+  const [sttError, setSttError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -143,11 +152,111 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
     };
   }, []);
 
+  // Native Windows Speech lifecycle inside Tauri (keeps recognizer warm across TTS pauses)
   useEffect(() => {
+    if (sttEngine !== "web_speech" || !isTauriRuntime()) {
+      return;
+    }
+
     if (!voiceEnabled) {
       wasPausedForTtsRef.current = false;
       setListening(false);
       setMicLevel(0);
+      setSttError(null);
+      return;
+    }
+
+    let disposed = false;
+    setSttError(null);
+    setListening(!pausedForTtsRef.current);
+
+    const unlistenTranscriptPromise = onNativeSttTranscript((payload) => {
+      if (disposed || pausedForTtsRef.current) return;
+      if (payload.text.trim()) {
+        onTranscriptRef.current(payload.text.trim(), payload.is_final);
+      }
+    });
+
+    const unlistenStatusPromise = onNativeSttStatus((status) => {
+      if (disposed) return;
+      setListening(status.listening && !pausedForTtsRef.current);
+      setMicLevel(status.level);
+      setSttError(status.error);
+    });
+
+    void startNativeStt()
+      .then(() => {
+        if (!disposed && pausedForTtsRef.current) {
+          wasPausedForTtsRef.current = true;
+          void pauseNativeStt(true).catch(() => {});
+        }
+      })
+      .catch((err) => {
+        if (!disposed) {
+          setListening(false);
+          setSttError(
+            err instanceof Error
+              ? err.message
+              : typeof err === "string"
+                ? err
+                : "Failed to start Windows Speech",
+          );
+        }
+      });
+
+    return () => {
+      disposed = true;
+      unlistenTranscriptPromise.then((fn) => fn()).catch(() => {});
+      unlistenStatusPromise.then((fn) => fn()).catch(() => {});
+      void stopNativeStt().catch(() => {});
+      setListening(false);
+      setMicLevel(0);
+    };
+  }, [voiceEnabled, sttEngine]);
+
+  // Fast pause/resume with 250ms echo-settle delay for Native Windows Speech during TTS
+  useEffect(() => {
+    if (!voiceEnabled || sttEngine !== "web_speech" || !isTauriRuntime()) {
+      return;
+    }
+
+    if (pausedForTts) {
+      wasPausedForTtsRef.current = true;
+      setListening(false);
+      setMicLevel(0);
+      void pauseNativeStt(true).catch(() => {});
+      return;
+    }
+
+    if (!wasPausedForTtsRef.current) {
+      return;
+    }
+
+    let cancelled = false;
+    const settleTimer = window.setTimeout(() => {
+      if (cancelled || pausedForTtsRef.current) return;
+      wasPausedForTtsRef.current = false;
+      setListening(true);
+      void pauseNativeStt(false).catch(() => {});
+    }, ECHO_SETTLE_DELAY_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(settleTimer);
+    };
+  }, [voiceEnabled, sttEngine, pausedForTts]);
+
+  // Browser Web Speech & MediaRecorder VAD fallback path
+  useEffect(() => {
+    if (sttEngine === "web_speech" && isTauriRuntime()) {
+      return;
+    }
+
+    if (!voiceEnabled) {
+      wasPausedForTtsRef.current = false;
+      setListening(false);
+      setMicLevel(0);
+      setSttError(null);
       return;
     }
 
@@ -161,6 +270,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
     let effectDisposed = false;
     let stopActiveInput: (() => void) | null = null;
     let settleTimer: number | null = null;
+    setSttError(null);
 
     const startActiveEngine = (): (() => void) => {
       if (sttEngine === "web_speech") {
@@ -170,11 +280,12 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
             : undefined;
         if (!Ctor) {
           setListening(false);
+          setSttError("Speech recognition unavailable in this browser.");
           return () => {};
         }
 
         let speechDisposed = false;
-        let hadError = false;
+        let hadFatalError = false;
         try {
           const recognition = new Ctor();
           recognition.continuous = true;
@@ -197,21 +308,30 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
               }
             }
             if (transcript.trim()) {
+              setSttError(null);
               onTranscriptRef.current(transcript.trim(), isFinal);
             }
           };
 
-          recognition.onerror = () => {
-            hadError = true;
+          recognition.onerror = (ev?: { error?: string; message?: string }) => {
+            const errCode = (ev?.error ?? "").toLowerCase();
+            // Silence or soft abort should never kill continuous listening
+            if (errCode === "no-speech" || errCode === "aborted") {
+              return;
+            }
+            hadFatalError = true;
             setListening(false);
+            if (errCode) {
+              setSttError(`Speech error: ${errCode}`);
+            }
           };
 
           recognition.onend = () => {
             setListening(false);
-            // Gently restart after silence if still active and not paused for TTS
+            // Gently restart after silence/chunk end if still active and not paused for TTS
             if (
               !speechDisposed &&
-              !hadError &&
+              !hadFatalError &&
               !pausedForTtsRef.current &&
               !unmountedRef.current
             ) {
@@ -229,6 +349,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
           setListening(true);
         } catch {
           setListening(false);
+          setSttError("Unable to start browser speech recognition.");
         }
 
         return () => {
@@ -447,8 +568,11 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
             recorder.start();
             setListening(true);
           })
-          .catch(() => {
+          .catch((err) => {
             setListening(false);
+            setSttError(
+              err instanceof Error ? err.message : "Microphone access denied.",
+            );
           });
       }
 
@@ -525,9 +649,13 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
 
   const statusTitle = !voiceEnabled
     ? `${engineBadge}: Muted (click to enable)`
-    : pausedForTts
-      ? `${engineBadge}: Paused while GuideLens speaks (click to mute)`
-      : `${engineBadge}: Active · 680ms VAD (click to mute)`;
+    : sttError
+      ? `${engineBadge}: ${sttError} (click to mute)`
+      : pausedForTts
+        ? `${engineBadge}: Paused while GuideLens speaks (click to mute)`
+        : sttEngine === "cloud"
+          ? `${engineBadge}: Active · 680ms VAD (click to mute)`
+          : `${engineBadge}: Listening offline (click to mute)`;
 
   const activeWaveform = voiceEnabled && listening && !pausedForTts;
   const waveScale = Math.max(0.4, Math.min(1, micLevel > 0 ? micLevel : 0.75));

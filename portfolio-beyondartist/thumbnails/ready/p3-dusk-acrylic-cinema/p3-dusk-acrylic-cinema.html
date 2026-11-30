@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Editable design</title><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700;800;900&display=block" rel="stylesheet"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:1280px;height:720px;overflow:hidden;background:#000F08}img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.block{position:absolute;white-space:normal}</style></head><body><img src="p3-dusk-acrylic-cinema-art.png" alt=""><div class="block" lang="en" dir="ltr" data-font="Montserrat" data-text="NEVER" style="left:54px;top:158px;width:520px;font-family:&quot;Montserrat&quot;,sans-serif;font-size:134px;font-weight:900;line-height:0.94;letter-spacing:-0.045em;word-spacing:normal;color:#FFFFFF;text-align:left;direction:ltr;text-transform:none;text-shadow:0 10px 30px rgba(0,0,0,0.55);background:transparent;padding:0;transform:none">NEVER</div><div class="block" lang="en" dir="ltr" data-font="Montserrat" data-text="LOST." style="left:54px;top:316px;width:520px;font-family:&quot;Montserrat&quot;,sans-serif;font-size:156px;font-weight:900;line-height:0.92;letter-spacing:-0.045em;word-spacing:normal;color:#FB3640;text-align:left;direction:ltr;text-transform:none;text-shadow:0 10px 30px rgba(0,0,0,0.55);background:transparent;padding:0;transform:none">LOST.</div><script>
+document.fonts.ready.then(function () {
+  var blocks = [].map.call(document.querySelectorAll('.block'), function (el) {
+    var range = document.createRange(); range.selectNodeContents(el);
+    var r = range.getBoundingClientRect();
+    return {text: el.dataset.text, box: [r.x, r.y, r.width, r.height], font: el.dataset.font,
+            loaded: document.fonts.check(getComputedStyle(el).fontWeight + ' 20px "' + el.dataset.font + '"'),
+            overflow: r.left < -1 || r.top < -1 || r.right > document.body.offsetWidth + 1 || r.bottom > document.body.offsetHeight + 1};
+  });
+  document.body.setAttribute('data-measure', JSON.stringify(blocks));
+});
+</script></body></html>

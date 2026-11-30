@@ -1,0 +1,67 @@
+{
+  "image": "p2-oat-monograph-loupe.png",
+  "platform": "youtube-thumbnail",
+  "verdict": "REVIEW",
+  "checks": [
+    {
+      "check": "format",
+      "state": "pass",
+      "detail": "1280 x 720 fits youtube-thumbnail."
+    },
+    {
+      "check": "exact_copy",
+      "state": "review",
+      "detail": "OCR unavailable for en. Read the copy in the final pixels by eye or vision."
+    },
+    {
+      "check": "phone_contrast",
+      "state": "pass",
+      "detail": "Text contrast holds at 7.9:1 at 168px wide.",
+      "worst_contrast": 7.9,
+      "smallest_text_px": 15.9,
+      "viewing_width": 168
+    },
+    {
+      "check": "phone_size",
+      "state": "pass",
+      "detail": "Smallest text is 15.9px tall at 168px wide.",
+      "worst_contrast": 7.9,
+      "smallest_text_px": 15.9,
+      "viewing_width": 168
+    },
+    {
+      "check": "overlay_zone",
+      "state": "pass",
+      "detail": "Measured text stays clear of the approximate duration overlay zone."
+    },
+    {
+      "check": "squint_contrast",
+      "state": "pass",
+      "detail": "Blurred, the image keeps a clear tonal range (0.81).",
+      "tonal_spread": 0.81,
+      "focus_share": 0.406
+    },
+    {
+      "check": "focus",
+      "state": "pass",
+      "detail": "Visual weight gathers in part of the frame (0.41).",
+      "tonal_spread": 0.81,
+      "focus_share": 0.406
+    },
+    {
+      "check": "clutter",
+      "state": "pass",
+      "detail": "Edge density at feed size is 0.09.",
+      "edge_density": 0.091
+    },
+    {
+      "check": "repetition",
+      "state": "pass",
+      "detail": "Closest past work is concept-d-editorial-phone-preview.jpg (0.64).",
+      "closest": "concept-d-editorial-phone-preview.jpg",
+      "similarity": 0.641
+    }
+  ],
+  "still_required": "Inspect the art itself: concept, truthful promise, likeness and medium. This gate measures craft only.",
+  "not_measured": "Clicks, reach and audience response."
+}

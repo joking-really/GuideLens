@@ -1,0 +1,231 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Inter+Tight:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 2400px;
+  height: 1500px;
+  overflow: hidden;
+  font-family: "Inter", sans-serif;
+  background:
+    radial-gradient(1100px 760px at 82% 16%, rgba(251, 54, 64, 0.14), transparent 60%),
+    radial-gradient(1100px 800px at 14% 88%, rgba(16, 185, 129, 0.10), transparent 62%),
+    linear-gradient(162deg, #000F08 0%, #06130E 50%, #03070A 100%);
+  color: #F8FAFC;
+  position: relative;
+}
+/* FND-084 Monumental Depth Type behind the 3D Hardware Cascade */
+.bg-monument {
+  position: absolute;
+  left: 74px;
+  top: 42px;
+  font-family: "Archivo", sans-serif;
+  font-size: 278px;
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: -0.055em;
+  color: rgba(255, 255, 255, 0.045);
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: 1;
+  user-select: none;
+}
+.crimson-rule {
+  position: absolute;
+  left: 88px;
+  top: 74px;
+  width: 72px;
+  height: 5px;
+  background: #FB3640;
+  z-index: 12;
+}
+.header {
+  position: absolute;
+  left: 88px;
+  top: 98px;
+  right: 88px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  z-index: 12;
+}
+.kicker {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #FB3640;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+h1 {
+  font-family: "Archivo", sans-serif;
+  font-size: 74px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.96;
+  color: #FFFFFF;
+}
+h1 span {
+  color: rgba(255, 255, 255, 0.56);
+}
+.badge-cluster {
+  display: flex;
+  gap: 14px;
+}
+.kpi {
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+}
+.kpi .val {
+  font-family: "Archivo", sans-serif;
+  font-size: 30px;
+  font-weight: 900;
+  color: #FFFFFF;
+  line-height: 1;
+}
+.kpi .val.red { color: #FB3640; }
+.kpi .lbl {
+  margin-top: 5px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: #94A3B8;
+  text-transform: uppercase;
+}
+
+/* 3D Staggered Architectural Window Cascade */
+.stage {
+  position: absolute;
+  inset: 0;
+  perspective: 2600px;
+  z-index: 6;
+}
+.win {
+  position: absolute;
+  border-radius: 22px;
+  background: #0D1014;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    -32px 54px 120px rgba(0, 0, 0, 0.82),
+    0 16px 40px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+}
+.win-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background: linear-gradient(180deg, #1A1F28, #12161D);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+.win-bar .t {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #E2E8F0;
+  text-transform: uppercase;
+}
+.win-bar .pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(251, 54, 64, 0.18);
+  color: #FF6B73;
+  border: 1px solid rgba(251, 54, 64, 0.35);
+}
+.win img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+/* Back left plane: Settings & Privacy */
+.win-back {
+  left: 84px;
+  top: 340px;
+  width: 820px;
+  transform: rotateY(13deg) rotateX(4deg) translateZ(-120px);
+  opacity: 0.94;
+  z-index: 3;
+}
+/* Mid bottom-left plane: Companions & Local Voice */
+.win-mid {
+  left: 176px;
+  bottom: 72px;
+  width: 840px;
+  transform: rotateY(10deg) rotateX(3deg) translateZ(10px);
+  z-index: 6;
+}
+/* Hero right foreground plane: Compiled Playbooks & Knowledge Graph (100% unclipped width!) */
+.win-hero {
+  right: 80px;
+  top: 306px;
+  width: 1360px;
+  border-color: rgba(251, 54, 64, 0.44);
+  transform: rotateY(-7deg) rotateX(2deg) translateZ(90px);
+  z-index: 9;
+}
+.win-hero img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+</style>
+</head>
+<body>
+  <div class="bg-monument">ZERO<br>TOKENS</div>
+  
+<svg style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90;opacity:0.055;mix-blend-mode:overlay" xmlns="http://www.w3.org/2000/svg">
+  <filter id="baGrain">
+    <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#baGrain)"/>
+</svg>
+
+  <div class="crimson-rule"></div>
+
+  <header class="header">
+    <div>
+      <div class="kicker">PLATE 03 · KNOWLEDGE GRAPH &amp; PLAYBOOK COMPILER</div>
+      <h1>Compiled Memory. <span>Zero Drift.</span></h1>
+    </div>
+    <div class="badge-cluster">
+      <div class="kpi"><div class="val red">0 TOK</div><div class="lbl">Verified Replay</div></div>
+      <div class="kpi"><div class="val">24,800</div><div class="lbl">Tokens Saved</div></div>
+      <div class="kpi"><div class="val">LOCAL</div><div class="lbl">SQLite + Privacy Shield</div></div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="win win-back">
+      <div class="win-bar"><span class="t">01 · Glass Opacity &amp; Privacy Shield</span><span class="pill">TINT 24%</span></div>
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/settings-tight.png" alt="Settings and Privacy Shield">
+    </div>
+
+    <div class="win win-mid">
+      <div class="win-bar"><span class="t">02 · Living Companions &amp; 8.0 MB Offline Voice</span><span class="pill">TINY-VOCA 24kHz</span></div>
+      <img src="file:///E:/GuideLens/portfolio-beyondartist/crops/companions-tight.png" alt="Companions Studio">
+    </div>
+
+    <div class="win win-hero">
+      <div class="win-bar"><span class="t">03 · Compiled Playbooks &amp; 4-Tier Knowledge Graph</span><span class="pill">TIER-0 VERIFIED</span></div>
+      <img src="file:///E:/GuideLens/demo-video/all-app-screenshots/live-hub-graph-playbooks.png" alt="Compiled Playbooks">
+    </div>
+  </main>
+</body>
+</html>
