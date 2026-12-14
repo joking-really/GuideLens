@@ -2,7 +2,8 @@ use crate::capture::{self, Capture};
 use crate::db::{self, DbState};
 use crate::overlay;
 use crate::types::{
-    BrainKind, MonitorInfo, RectPx, ResolvedStep, Step, StepMode, StepPlan, StepSource,
+    AnnotationScene, BrainKind, MonitorInfo, RectPx, ResolvedStep, Step, StepMode, StepPlan,
+    StepSource,
 };
 use axum::{
     extract::{Request, State},
@@ -408,6 +409,30 @@ async fn clear_handler(
     Ok(Json(OkResponse { ok: true }))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AnnotateBridgeRequest {
+    #[serde(default)]
+    pub clear: bool,
+    #[serde(default)]
+    pub scene: Option<AnnotationScene>,
+    #[serde(flatten)]
+    pub inline_scene: Option<AnnotationScene>,
+}
+
+async fn annotate_handler(
+    State(ctx): State<BridgeContext>,
+    Json(req): Json<AnnotateBridgeRequest>,
+) -> Result<Json<OkResponse>, (StatusCode, Json<ErrorResponse>)> {
+    if let Some(ref app) = ctx.app {
+        if req.clear {
+            overlay::clear_annotations(app);
+        } else if let Some(scene) = req.scene.or(req.inline_scene) {
+            overlay::show_annotations(app, &scene);
+        }
+    }
+    Ok(Json(OkResponse { ok: true }))
+}
+
 pub fn build_router(ctx: BridgeContext) -> Router {
     Router::new()
         .route("/v1/health", get(health_handler))
@@ -415,6 +440,7 @@ pub fn build_router(ctx: BridgeContext) -> Router {
         .route("/v1/highlight", post(highlight_handler))
         .route("/v1/show_command", post(show_command_handler))
         .route("/v1/guide", post(guide_handler))
+        .route("/v1/annotate", post(annotate_handler))
         .route("/v1/clear", post(clear_handler))
         .layer(middleware::from_fn_with_state(
             ctx.clone(),

@@ -82,6 +82,21 @@ export const COMPANION_PERSONAS: Record<KnownCompanionId, CompanionPersonaMeta> 
     defaultSpeed: 1.02,
     idleWhisper: "Standing by.",
   },
+  pulse_orb: {
+    id: "pulse_orb",
+    name: "Pulse",
+    label: "Pulse — Gyro Energy Orb",
+    tagline: "Audio-reactive gyro orb",
+    description:
+      "Luminous holographic gyro orb that pulses smoothly with your microphone and spoken voice.",
+    accentColor: "#38BDF8",
+    secondaryColor: "#818CF8",
+    defaultVoice: "F2",
+    defaultPitch: 0.5,
+    defaultPitchShift: 0.03,
+    defaultSpeed: 1.05,
+    idleWhisper: "Listening for your cue.",
+  },
   none: {
     id: "none",
     name: "Hidden",
@@ -104,6 +119,7 @@ export const VISIBLE_COMPANION_IDS: readonly VisibleCompanionId[] = [
   "tech_nerd",
   "anime_guide",
   "minimal_orb",
+  "pulse_orb",
 ];
 
 export const VISIBLE_COMPANIONS: ReadonlyArray<CompanionPersonaMeta> =

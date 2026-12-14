@@ -3,8 +3,10 @@
 pub mod agent_cli;
 pub mod byo_api;
 pub mod commands;
+pub mod cooldown;
 pub mod groq_pro;
 pub mod http_client;
+pub mod intent;
 pub mod json_repair;
 pub mod ollama;
 pub mod prompts;
@@ -15,7 +17,7 @@ pub mod secrets;
 use crate::brain::agent_cli::{detect_agents_uncached, DetectedAgent};
 use crate::brain::groq_pro::AuthStatus;
 use crate::brain::secrets::SecretStore;
-use crate::types::{LatencyBreakdown, StepPlan};
+use crate::types::{BrainKind, LatencyBreakdown, StepPlan};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -41,6 +43,7 @@ pub struct BrainState {
     history: Arc<Mutex<VecDeque<String>>>,
     latency_history: Arc<Mutex<VecDeque<LatencyBreakdown>>>,
     agent_cache: Arc<Mutex<AgentCacheEntry>>,
+    cooldowns: Arc<Mutex<cooldown::CooldownTracker>>,
 }
 
 impl BrainState {
@@ -142,6 +145,48 @@ impl BrainState {
         }
         agent_cli::invalidate_agent_cache();
     }
+
+    pub fn record_cooldown(&self, brain: BrainKind, error_msg: &str) {
+        if let Ok(mut guard) = self.cooldowns.lock() {
+            guard.record(brain, error_msg, crate::db::unix_now());
+        }
+    }
+
+    pub fn is_in_cooldown(&self, brain: BrainKind) -> bool {
+        self.cooldowns
+            .lock()
+            .map(|mut g| g.is_in_cooldown(brain, crate::db::unix_now()))
+            .unwrap_or(false)
+    }
+
+    pub fn list_cooldowns(&self) -> Vec<crate::types::BrainCooldownDto> {
+        self.cooldowns
+            .lock()
+            .map(|mut g| g.list_dtos(crate::db::unix_now()))
+            .unwrap_or_default()
+    }
+
+    pub fn clear_cooldown(&self, key: Option<&str>) {
+        if let Ok(mut guard) = self.cooldowns.lock() {
+            guard.clear(key);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_brain_cooldowns(
+    state: tauri::State<'_, BrainState>,
+) -> Vec<crate::types::BrainCooldownDto> {
+    state.list_cooldowns()
+}
+
+#[tauri::command]
+pub fn clear_brain_cooldown(
+    state: tauri::State<'_, BrainState>,
+    key: Option<String>,
+) -> Vec<crate::types::BrainCooldownDto> {
+    state.clear_cooldown(key.as_deref());
+    state.list_cooldowns()
 }
 
 #[cfg(test)]

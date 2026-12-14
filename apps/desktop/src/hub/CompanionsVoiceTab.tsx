@@ -11,7 +11,7 @@ import {
 import { VoiceStudio } from "../components/VoiceStudio";
 import { previewCompanion } from "../lib/ipc";
 import { getCopilotVoiceEngine } from "../lib/tinyVocaClient";
-import type { CompanionId, Settings } from "../types";
+import type { CompanionId, CompanionSize, Settings } from "../types";
 
 export interface CompanionsVoiceTabProps {
   settings: Settings;
@@ -224,6 +224,35 @@ export const CompanionsVoiceTab: React.FC<CompanionsVoiceTabProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Companion Size Selector */}
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#0A0B0D] border border-white/[0.07] px-4 py-2.5">
+            <div>
+              <span className="block text-[12.5px] font-medium text-[#F4F4F5]">
+                Companion Size
+              </span>
+              <span className="block text-[11px] text-[#8E929B]">
+                Scale overlay companion for focus or compact desks
+              </span>
+            </div>
+            <div className="flex items-center gap-1 rounded-lg bg-[#111317] border border-white/[0.08] p-0.5">
+              {(["default", "compact", "cursor"] as CompanionSize[]).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  data-testid={`companion-size-${sz}`}
+                  onClick={() => void onUpdateSettings({ companion_size: sz })}
+                  className={`px-2.5 py-1 rounded-md text-[11px] capitalize transition-colors ${
+                    (settings.companion_size ?? "default") === sz
+                      ? "bg-[#F4F4F5] text-[#0A0B0D] font-semibold"
+                      : "text-[#8E929B] hover:text-[#F4F4F5]"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Calm Perch / Wander Toggle */}

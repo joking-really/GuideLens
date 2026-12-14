@@ -187,7 +187,10 @@ STRICT RULES:
 5. When the active app is a terminal/CLI or the user asks for a shell/git/CLI command, set `"mode": "terminal"`, populate `"terminal_command"`, and populate `"explanation"` (<= 140 chars).
 6. When the user only asks a conceptual question with no UI click or command needed, set `"mode": "explain"` and `"bbox": null`.
 7. Keep `total_steps` equal to `steps.length` (usually 1 to 4 focused steps). Set `action_kind` (`"click" | "double_click" | "type" | "shortcut" | "scroll" | "open_app" | "complete" | "explain"`), `companion_emotion` (`"happy" | "pointing" | "bonk" | "curious" | "thinking" | "celebrate" | "peeking"`), and `goal_complete` (`true` only when the goal is already done).
-8. `spoken_text` MUST be a short, natural, friendly spoken coaching cue (<= 140 chars) written as if sitting next to the user pointing at the highlighted screen element (e.g., "Click the Object Selection Tool I highlighted on the left."). Never include raw terminal commands, markdown, URLs, or noisy symbols in `spoken_text` — in terminal mode, simply explain what the command in the bar does so the user can copy and run it."#;
+8. `spoken_text` MUST be a short, natural, friendly spoken coaching cue (<= 140 chars) written as if sitting next to the user pointing at the highlighted screen element (e.g., "Click the Object Selection Tool I highlighted on the left."). Never include raw terminal commands, markdown, URLs, or noisy symbols in `spoken_text` — in terminal mode, simply explain what the command in the bar does so the user can copy and run it.
+9. EXPLAIN MODE 2.0 ANNOTATIONS: When `"mode": "explain"` and a visual breakdown on the screen would make the answer clearer (architecture diagrams, errors, charts, math, timelines, quizzes), you MAY include an optional `"annotations"` object:
+   `{ "title": "Short title", "dim_background": false, "marks": [{ "id": "m1", "kind": "circle|arrow|underline|highlight|badge|callout|label", "rect": [x,y,w,h], "from": [x,y], "to": [x,y], "label": "concise note", "tone": "accent|info|warn|good|danger" }], "cards": [{ "id": "c1", "kind": "flow|timeline|bars|math|quiz|list", "title": "Card title", "tone": "accent|info|warn|good|danger", "items": ["..."], "nodes": [{"id":"a","text":"..."}], "edges": [{"from":"a","to":"b"}], "events": [{"when":"Step 1","text":"..."}], "bars": [{"label":"CPU","value":82}], "math_steps": [{"expr":"2x = 10","note":"Divide by 2"}], "questions": [{"text":"...","options":["A","B"],"answer":"A"}] }] }`
+   Coordinates inside `annotations` use `0.0..=1.0` screen fractions (or `0..=1000`). Keep marks <= 8 and cards <= 2."#;
 
 /// Reactive 1-step prompt for Live Companion Sessions: never guesses unobserved future menus!
 pub const LIVE_STEP_PROMPT: &str = r#"You are GuideLens in LIVE REACTIVE COPILOT MODE, guiding the user step-by-step in real time as their screen updates after every click.
@@ -241,6 +244,9 @@ pub fn companion_persona_instruction(companion_id: &str) -> &'static str {
         }
         "minimal_orb" => {
             "COMPANION PERSONA (Flow — Minimal Orb): Keep `spoken_text` ultra-calm, crisp, and zero-fluff."
+        }
+        "pulse_orb" => {
+            "COMPANION PERSONA (Pulse — Gyro Energy Orb): Keep `spoken_text` sharp, focused, calm, and responsive like an ambient AI instrument."
         }
         _ => {
             "COMPANION PERSONA: Keep `spoken_text` clear, friendly, and concise."

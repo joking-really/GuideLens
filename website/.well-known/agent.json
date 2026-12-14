@@ -1,0 +1,73 @@
+{
+  "name": "GuideLens",
+  "description": "Open-source Windows 10/11 on-screen AI copilot, UIA visual grounding overlay, Tier-0 zero-token playbook engine, and Model Context Protocol (MCP) bridge.",
+  "url": "https://guidelens.axovion.io/",
+  "version": "2.3.0",
+  "license": "MIT",
+  "provider": {
+    "organization": "Axovion",
+    "author": "Muneeb Ur Rehman",
+    "url": "https://muneeb.axovion.io/",
+    "email": "muneeb@axovion.io"
+  },
+  "documentationUrl": "https://github.com/joking-really/GuideLens",
+  "discovery": {
+    "llmsTxt": "https://guidelens.axovion.io/llms.txt",
+    "sitemap": "https://guidelens.axovion.io/sitemap.xml"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "protocols": [
+    {
+      "name": "MCP",
+      "transport": "stdio / local http bridge (127.0.0.1:47615)",
+      "tools": [
+        {
+          "name": "capture_screen",
+          "description": "Capture the active Windows desktop or foreground window for visual grounding."
+        },
+        {
+          "name": "highlight",
+          "description": "Render a click-through highlight reticle on exact Windows UI controls."
+        },
+        {
+          "name": "show_command",
+          "description": "Display a concise interactive command or shortcut hint on screen."
+        },
+        {
+          "name": "guide",
+          "description": "Run a multi-step interactive visual guidance flow on the user's screen."
+        },
+        {
+          "name": "clear",
+          "description": "Clear all active overlays from the screen."
+        }
+      ]
+    }
+  ],
+  "defaultInputModes": ["text", "image"],
+  "defaultOutputModes": ["text", "overlay"],
+  "skills": [
+    {
+      "id": "uia-visual-grounding",
+      "name": "Windows UIA Visual Grounding",
+      "description": "Locate controls via Windows UI Automation and overlay click-through guidance reticles.",
+      "tags": ["windows", "uia", "accessibility", "mcp", "overlay"]
+    },
+    {
+      "id": "zero-token-playbooks",
+      "name": "Tier-0 Zero-Token Playbooks",
+      "description": "Compile verified desktop sequences into deterministic playbooks that replay with 0 LLM tokens.",
+      "tags": ["automation", "playbooks", "local-first", "tauri"]
+    }
+  ],
+  "distribution": {
+    "platform": "windows-x64",
+    "installerUrl": "https://github.com/joking-really/GuideLens/releases/download/v2.3.0/GuideLens-v2.3.0-windows-x64.exe",
+    "portableUrl": "https://github.com/joking-really/GuideLens/releases/download/v2.3.0/GuideLens-v2.3.0-windows-x64.zip",
+    "demoVideoUrl": "https://youtu.be/x-D5DxyOj_k"
+  }
+}

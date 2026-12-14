@@ -281,6 +281,7 @@ pub async fn resolve_plan_with_grounding(
             mode: plan.mode,
             total_steps: fallback_steps.len().max(1) as u32,
             steps: fallback_steps,
+            annotations: None,
         };
         let resolved_fallback =
             resolve_step_plan(&fallback_plan, &snapshot.monitor, snapshot.hwnd).await;
@@ -392,6 +393,7 @@ mod tests {
             mode: StepMode::Guide,
             total_steps: 3,
             steps: vec![s1, s2, s3],
+            annotations: None,
         };
 
         let resolved = resolve_plan_with_grounding(&plan, &snapshot).await;

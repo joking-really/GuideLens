@@ -21,7 +21,10 @@ import {
   onScreenDayFrame,
   onSettingsChanged,
   onShortcutAction,
+  onSidekickFocusEvent,
+  onSidekickReminderDue,
   onStepChanged,
+  onVoicePttComplete,
   onWindowMoved,
   openSettingsWindow,
   reportGuidanceFeedback,
@@ -34,6 +37,10 @@ import {
   sendLiveMessage,
   setBarGlass,
   setSettings,
+  sidekickCompleteItem,
+  sidekickGetFocus,
+  sidekickSnoozeItem,
+  sidekickStopFocus,
   startBarDrag,
   startLiveSession,
   toggleBarOnly,
@@ -48,6 +55,7 @@ import {
 } from "../lib/speechText";
 import { getCopilotVoiceEngine, type TinyVocaState } from "../lib/tinyVocaClient";
 import {
+  type AreaCropContext,
   type AskError,
   type BrainKind,
   type BrainMode,
@@ -55,10 +63,12 @@ import {
   clampInstruction,
   type CompiledPlaybookDto,
   DEFAULT_SETTINGS,
+  type FocusSessionDto,
   type LiveSessionState,
   type ResolvedStep,
   type Settings,
   type SettingsTab,
+  type SidekickItemDto,
   type StepMode,
 } from "../types";
 import { OnboardingView } from "./OnboardingView";
@@ -149,9 +159,18 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
   const [voiceState, setVoiceState] = useState<TinyVocaState>(() =>
     voiceEngine.getState(),
   );
+  const [focusSession, setFocusSession] = useState<FocusSessionDto | null>(null);
+  const [focusNowSec, setFocusNowSec] = useState<number>(() =>
+    Math.floor(Date.now() / 1000),
+  );
+  const [dueReminder, setDueReminder] = useState<SidekickItemDto | null>(null);
+  const [pendingAreaCrop, setPendingAreaCrop] = useState<AreaCropContext | null>(
+    null,
+  );
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const thinkingBeatTimerRef = useRef<number | null>(null);
   const latestSettingsRef = useRef<Settings>(settings);
   latestSettingsRef.current = settings;
 
@@ -473,6 +492,45 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
       }
     });
 
+    void sidekickGetFocus()
+      .then((sess) => {
+        if (mounted) {
+          setFocusSession(sess && sess.status === "active" ? sess : null);
+        }
+      })
+      .catch(() => {});
+
+    const unlistenFocus = onSidekickFocusEvent((sess) => {
+      if (!mounted) return;
+      setFocusSession(sess.status === "active" ? sess : null);
+    });
+
+    const unlistenReminder = onSidekickReminderDue((item) => {
+      if (mounted) {
+        setDueReminder(item);
+      }
+    });
+
+    const unlistenPtt = onVoicePttComplete((ev) => {
+      if (!mounted) return;
+      const cleanText = ev.text.trim();
+      if (ev.area_crop) {
+        setPendingAreaCrop(ev.area_crop);
+      }
+      if (cleanText) {
+        setQuery(cleanText);
+        void submitQueryRef.current?.(cleanText, undefined, false, ev.area_crop);
+      } else if (ev.area_crop) {
+        setQuery("Explain what I circled");
+        void submitQueryRef.current?.(
+          "Explain what I circled",
+          undefined,
+          false,
+          ev.area_crop,
+        );
+      }
+    });
+
     return () => {
       mounted = false;
       if (moveSaveTimer !== null) {
@@ -490,8 +548,22 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
       unlistenClear.then((fn) => fn()).catch(() => {});
       unlistenSettings.then((fn) => fn()).catch(() => {});
       unlistenShortcut.then((fn) => fn()).catch(() => {});
+      unlistenFocus.then((fn) => fn()).catch(() => {});
+      unlistenReminder.then((fn) => fn()).catch(() => {});
+      unlistenPtt.then((fn) => fn()).catch(() => {});
     };
   }, [focusInput, initialSettings, refreshDefaultOptions, voiceEngine]);
+
+  useEffect(() => {
+    if (!focusSession || focusSession.status !== "active") {
+      return;
+    }
+    setFocusNowSec(Math.floor(Date.now() / 1000));
+    const t = window.setInterval(() => {
+      setFocusNowSec(Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [focusSession]);
 
   const currentStep: ResolvedStep | null = steps[stepIndex] ?? null;
 
@@ -701,10 +773,28 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
     handleNextStep,
   ]);
 
+  const submitQueryRef = useRef<
+    ((
+      textToAsk: string,
+      brainOverride?: BrainKind,
+      forceAi?: boolean,
+      areaCropOverride?: AreaCropContext | null,
+    ) => Promise<void>) | null
+  >(null);
+
   const submitQuery = useCallback(
-    async (textToAsk: string, brainOverride?: BrainKind, forceAi?: boolean) => {
+    async (
+      textToAsk: string,
+      brainOverride?: BrainKind,
+      forceAi?: boolean,
+      areaCropOverride?: AreaCropContext | null,
+    ) => {
       const trimmed = textToAsk.trim();
       if (!trimmed) return;
+      if (thinkingBeatTimerRef.current !== null) {
+        window.clearTimeout(thinkingBeatTimerRef.current);
+        thinkingBeatTimerRef.current = null;
+      }
       voiceEngine.stop();
       lastSpokenKeyRef.current = null;
       lastSpokenErrorRef.current = null;
@@ -757,8 +847,30 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
           : "Checking learned playbooks & screen...",
       });
 
+      const active = latestSettingsRef.current;
+      if (active.tts_enabled && active.voice_thinking_beats !== false) {
+        thinkingBeatTimerRef.current = window.setTimeout(() => {
+          thinkingBeatTimerRef.current = null;
+          void voiceEngine
+            .playThinkingBeat({
+              voice: active.tts_voice,
+              speed: active.tts_speed,
+            })
+            .catch(() => {});
+        }, 360);
+      }
+
+      const cropToSend = areaCropOverride ?? pendingAreaCrop;
+      if (cropToSend) {
+        setPendingAreaCrop(null);
+      }
+
       try {
-        const res = await ask(trimmed, brainOverride, forceAi);
+        const res = await ask(trimmed, brainOverride, forceAi, cropToSend);
+        if (thinkingBeatTimerRef.current !== null) {
+          window.clearTimeout(thinkingBeatTimerRef.current);
+          thinkingBeatTimerRef.current = null;
+        }
         setMode(res.plan.mode);
         setSteps(res.resolved_steps);
         setStepIndex(0);
@@ -771,12 +883,17 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
         setActivePlaybookId(res.playbook_id ?? null);
         setLoading(false);
       } catch (err) {
+        if (thinkingBeatTimerRef.current !== null) {
+          window.clearTimeout(thinkingBeatTimerRef.current);
+          thinkingBeatTimerRef.current = null;
+        }
         setLoading(false);
         setError(err as AskError);
       }
     },
-    [settings.brain_mode, voiceEngine],
+    [pendingAreaCrop, settings.brain_mode, voiceEngine],
   );
+  submitQueryRef.current = submitQuery;
 
   const handleRunPlaybook = useCallback(
     async (opt: CompiledPlaybookDto, forceAi = false) => {
@@ -1215,6 +1332,8 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
               sttEngine={settings.stt_engine}
               pausedForTts={settings.voice_conversation_mode && isSpeaking}
               speaking={isSpeaking}
+              wakeWordEnabled={Boolean(settings.wake_word_enabled)}
+              wakeWordName={settings.wake_word_name}
               onToggleMute={(next) => void handleToggleVoice(next)}
               onTranscript={handleVoiceTranscript}
             />
@@ -1347,6 +1466,77 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
           </button>
         </div>
 
+        {/* Focus Mode Countdown & Due Reminder Toast Banners */}
+        {focusSession && focusSession.status === "active" && (
+          <div
+            data-testid="floating-focus-chip"
+            className="border-t border-white/[0.12] px-3 py-1 flex items-center justify-between gap-2 text-[11px] bg-sky-950/35 text-sky-100"
+          >
+            <span className="truncate">
+              🎯 Focus: {focusSession.task} ·{" "}
+              {(() => {
+                const rem = Math.max(0, focusSession.ends_at - focusNowSec);
+                const m = Math.floor(rem / 60);
+                const s = rem % 60;
+                return `${m}:${String(s).padStart(2, "0")}`;
+              })()}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void sidekickStopFocus().then(() => setFocusSession(null));
+              }}
+              className="px-2 py-0.5 rounded bg-black/30 hover:bg-black/50 text-[10.5px] text-white/90 shrink-0"
+            >
+              Stop
+            </button>
+          </div>
+        )}
+
+        {dueReminder && (
+          <div
+            data-testid="sidekick-reminder-toast"
+            className="border-t border-white/[0.12] px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] bg-amber-950/45 text-amber-100"
+          >
+            <span className="truncate">⏰ {dueReminder.title}</span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = dueReminder.id;
+                  setDueReminder(null);
+                  void sidekickCompleteItem(id);
+                }}
+                className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/40 text-emerald-100 hover:bg-emerald-500/35"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = dueReminder.id;
+                  setDueReminder(null);
+                  void sidekickSnoozeItem(id, 10);
+                }}
+                className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/45 text-white/85"
+              >
+                +10m
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = dueReminder.id;
+                  setDueReminder(null);
+                  void sidekickSnoozeItem(id, 60);
+                }}
+                className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/45 text-white/85"
+              >
+                +1h
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 1-Click Learned Default Options Strip (when idle and playbooks exist) */}
         {!isResponseExpanded && !showOnboarding && defaultOptions.length > 0 && (
           <div
@@ -1399,6 +1589,7 @@ export const FloatingBar: React.FC<FloatingBarProps> = ({
           resolutionTier={resolutionTier}
           tokensSaved={tokensSaved}
           playbookId={activePlaybookId}
+          handsEnabled={Boolean(settings.hands_enabled)}
           feedbackSubmitted={feedbackSubmitted}
           onReAskAi={handleReAskAi}
           onFeedback={(worked) => void handleFeedback(worked)}

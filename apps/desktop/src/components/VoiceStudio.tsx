@@ -1,11 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  onWhisperDownloadProgress,
+  whisperDownloadModel,
+  whisperStatus,
+} from "../lib/ipc";
+import {
   encodeWavBlob,
   type TinyVocaBenchmarkResult,
   TinyVocaClient,
   type TinyVocaState,
 } from "../lib/tinyVocaClient";
-import type { Settings, SttEngine, TinyVocaVoice } from "../types";
+import type {
+  Settings,
+  SttEngine,
+  TinyVocaVoice,
+  WhisperStatusDto,
+} from "../types";
 
 export interface VoiceStudioProps {
   settings: Settings;
@@ -85,6 +95,28 @@ export const VoiceStudio: React.FC<VoiceStudioProps> = ({
     voice: TinyVocaVoice;
   } | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [whisperInfo, setWhisperInfo] = useState<WhisperStatusDto | null>(null);
+  const [whisperDl, setWhisperDl] = useState<{
+    model: string;
+    pct: number;
+    status: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void whisperStatus()
+      .then((s) => {
+        if (mounted) setWhisperInfo(s);
+      })
+      .catch(() => {});
+    const unlisten = onWhisperDownloadProgress((ev) => {
+      if (mounted) setWhisperDl(ev);
+    });
+    return () => {
+      mounted = false;
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
 
   const appendLog = useCallback((entry: string) => {
     setLogs((prev) => [...prev.slice(-49), entry]);
@@ -458,6 +490,12 @@ export const VoiceStudio: React.FC<VoiceStudioProps> = ({
             <option value="web_speech">
               Windows Native Speech (Default — Offline)
             </option>
+            <option value="auto">
+              Smart Auto-Cascade (Whisper → Cloud → Native)
+            </option>
+            <option value="local_whisper">
+              Local Whisper GGML (Offline)
+            </option>
             <option value="cloud">
               Cloud Whisper (Groq VAD Hands-Free)
             </option>
@@ -465,6 +503,87 @@ export const VoiceStudio: React.FC<VoiceStudioProps> = ({
               Local whisper.cpp (Offline)
             </option>
           </select>
+        </div>
+
+        {/* Wake Word, Thinking Beats & Local Whisper Manager */}
+        <div className="space-y-3 pt-3 border-t border-white/[0.07]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-[#0A0B0D] border border-white/[0.07] px-3 py-2 cursor-pointer">
+              <div className="min-w-0">
+                <span className="block text-[12px] text-[#F4F4F5]">
+                  Hands-Free Wake Word
+                </span>
+                <span className="block text-[10.5px] text-[#8E929B]">
+                  Respond when hearing “{settings.wake_word_name || "GuideLens"}”
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="wake-word-toggle"
+                checked={Boolean(settings.wake_word_enabled)}
+                onChange={(e) =>
+                  void onUpdateSettings({ wake_word_enabled: e.target.checked })
+                }
+                className="accent-[#F4F4F5]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-[#0A0B0D] border border-white/[0.07] px-3 py-2 cursor-pointer">
+              <div className="min-w-0">
+                <span className="block text-[12px] text-[#F4F4F5]">
+                  Thinking Beats (Instant Cue)
+                </span>
+                <span className="block text-[10.5px] text-[#8E929B]">
+                  Speak brief cached acknowledgement while thinking
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="thinking-beats-toggle"
+                checked={settings.voice_thinking_beats !== false}
+                onChange={(e) =>
+                  void onUpdateSettings({ voice_thinking_beats: e.target.checked })
+                }
+                className="accent-[#F4F4F5]"
+              />
+            </label>
+          </div>
+
+          <div className="rounded-lg bg-[#0A0B0D] border border-white/[0.07] p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+              <span className="text-[#F4F4F5] font-medium">
+                Local Whisper GGML Models{" "}
+                <span className="text-[#8E929B] font-normal">
+                  ({whisperInfo?.installed_models.length ?? 0} installed
+                  {whisperInfo?.cli_available ? " · CLI ready" : ""})
+                </span>
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(["ggml-base.en.bin", "ggml-small.en.bin"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    data-testid={`download-whisper-${m}`}
+                    onClick={() => {
+                      void whisperDownloadModel(m)
+                        .then(() => whisperStatus().then(setWhisperInfo))
+                        .catch(() => {});
+                    }}
+                    className="px-2 py-1 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[10.5px] text-[#E4E4E7]"
+                  >
+                    {whisperInfo?.installed_models.includes(m)
+                      ? `✓ ${m}`
+                      : `Download ${m}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {whisperDl && whisperDl.status === "downloading" && (
+              <div className="text-[11px] text-sky-300">
+                Downloading {whisperDl.model}: {whisperDl.pct}%
+              </div>
+            )}
+          </div>
         </div>
       </section>
 

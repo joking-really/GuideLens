@@ -344,6 +344,16 @@ pub async fn route_and_execute(
     req: &BrainRequest,
     ctx: &RouteExecutionContext<'_>,
 ) -> Result<(BrainKind, StepPlan), (BrainKind, String)> {
+    route_and_execute_resilient(req, ctx, None).await
+}
+
+/// Cooldown-aware resilient brain router that moves cooled-down brains behind healthy candidates
+/// in auto mode and records transient failures for automatic failover.
+pub async fn route_and_execute_resilient(
+    req: &BrainRequest,
+    ctx: &RouteExecutionContext<'_>,
+    brain_state: Option<&crate::brain::BrainState>,
+) -> Result<(BrainKind, StepPlan), (BrainKind, String)> {
     let owned_agents;
     let detected = match &ctx.overrides.detected_agents_override {
         Some(list) => list.as_slice(),
@@ -353,7 +363,7 @@ pub async fn route_and_execute(
         }
     };
 
-    let (is_explicit, candidates) = resolve_brain_order(&BrainRoutingInput {
+    let (is_explicit, mut candidates) = resolve_brain_order(&BrainRoutingInput {
         settings: ctx.settings,
         app_preferred_brain: ctx.app_preferred_brain,
         brain_override: ctx.brain_override,
@@ -361,6 +371,22 @@ pub async fn route_and_execute(
         cached_auth: ctx.cached_auth,
         detected_agents: detected,
     });
+
+    if !is_explicit {
+        if let Some(state) = brain_state {
+            let mut healthy = Vec::with_capacity(candidates.len());
+            let mut cooling = Vec::new();
+            for kind in candidates {
+                if state.is_in_cooldown(kind) {
+                    cooling.push(kind);
+                } else {
+                    healthy.push(kind);
+                }
+            }
+            healthy.extend(cooling);
+            candidates = healthy;
+        }
+    }
 
     let mut last_err: Option<BrainError> = None;
 
@@ -381,14 +407,24 @@ pub async fn route_and_execute(
                 return Ok((*kind, plan));
             }
             Err(err) => {
+                if let Some(state) = brain_state {
+                    state.record_cooldown(*kind, &err.message);
+                }
+
                 let has_next = idx + 1 < candidates.len();
+                let failover_by_msg =
+                    crate::brain::cooldown::classify_error(&err.message).is_auto_failover();
+                let failover_by_code = matches!(
+                    err.code,
+                    BrainErrorCode::RateLimited
+                        | BrainErrorCode::Timeout
+                        | BrainErrorCode::Unavailable
+                        | BrainErrorCode::NotPro
+                        | BrainErrorCode::Unauthenticated
+                );
                 let should_continue_auto = !is_explicit
                     && has_next
-                    && *kind == BrainKind::GroqPro
-                    && matches!(
-                        err.code,
-                        BrainErrorCode::NotPro | BrainErrorCode::Unauthenticated
-                    );
+                    && (failover_by_msg || failover_by_code);
 
                 if should_continue_auto {
                     last_err = Some(err);
@@ -764,5 +800,65 @@ mod tests {
         .expect("auto mode routes to BYO API when key set");
         assert_eq!(byo_used, BrainKind::ByoApi);
         assert_eq!(byo_plan.steps[0].shortcut.as_deref(), Some("W"));
+    }
+
+    #[tokio::test]
+    async fn resilient_router_auto_failover_skips_cooled_down_brain() {
+        let ollama_server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/chat"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "message": {
+                    "content": r#"{"mode":"guide","total_steps":1,"steps":[{"step_number":1,"instruction_line":"Fallback succeeded.","confidence":0.9}]}"#
+                }
+            })))
+            .mount(&ollama_server)
+            .await;
+
+        let cloud_429 = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/guide"))
+            .respond_with(ResponseTemplate::new(429).set_body_json(json!({
+                "error": "rate_limit_exceeded",
+                "retry_after": 60
+            })))
+            .mount(&cloud_429)
+            .await;
+
+        let secrets = SecretStore::new_memory();
+        secrets.save_auth_tokens("jwt-pro", "ref-pro", None).unwrap();
+        let settings = Settings {
+            brain_priority: vec![BrainKind::GroqPro, BrainKind::LocalVlm],
+            ..Default::default()
+        };
+        let overrides = ProviderOverrides {
+            ollama_base_url: Some(ollama_server.uri()),
+            cloud_endpoints: Some(CloudEndpoints {
+                cloud_url: cloud_429.uri(),
+                supabase_url: String::new(),
+                supabase_anon_key: String::new(),
+            }),
+            detected_agents_override: Some(no_agents()),
+            ..Default::default()
+        };
+        let brain_state = crate::brain::BrainState::new();
+        let (used, plan) = route_and_execute_resilient(
+            &test_req(),
+            &RouteExecutionContext {
+                settings: &settings,
+                app_preferred_brain: None,
+                brain_override: None,
+                secrets: &secrets,
+                cached_auth: None,
+                overrides: &overrides,
+            },
+            Some(&brain_state),
+        )
+        .await
+        .expect("resilient auto failover succeeds on Ollama");
+
+        assert_eq!(used, BrainKind::LocalVlm);
+        assert_eq!(plan.steps[0].instruction_line, "Fallback succeeded.");
+        assert!(brain_state.is_in_cooldown(BrainKind::GroqPro));
     }
 }

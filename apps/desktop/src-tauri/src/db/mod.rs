@@ -1,9 +1,9 @@
 use crate::capture::captures_dir;
 use crate::types::{
-    BrainKind, CompiledPlaybookDto, HistoryDetail, HistorySession, HistoryStep, KgEdgeDto,
-    KgNodeDto, KnowledgeGraphDto, LearningStatsDto, PlaybookStepDto, ScreenDayDetailDto,
+    BrainKind, CompiledPlaybookDto, FocusSessionDto, HistoryDetail, HistorySession, HistoryStep,
+    KgEdgeDto, KgNodeDto, KnowledgeGraphDto, LearningStatsDto, PlaybookStepDto, ScreenDayDetailDto,
     ScreenDayFrameDto, ScreenDayMeetingGroup, ScreenDayProjectGroup, ScreenDaySummaryDto,
-    SessionGraphSummaryDto, Settings, Step,
+    SessionGraphSummaryDto, Settings, SidekickFactDto, SidekickItemDto, SidekickRoutineDto, Step,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-pub const CURRENT_SCHEMA_VERSION: i32 = 3;
+pub const CURRENT_SCHEMA_VERSION: i32 = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppPreference {
@@ -257,6 +257,74 @@ impl DbState {
                 spoken_text TEXT,
                 norm_bbox_json TEXT,
                 PRIMARY KEY (playbook_id, step_number)
+            );
+
+            CREATE TABLE IF NOT EXISTS sidekick_items (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL DEFAULT 'reminder',
+                title TEXT NOT NULL,
+                notes TEXT,
+                status TEXT NOT NULL DEFAULT 'open',
+                due_at INTEGER,
+                repeat_rule TEXT,
+                snoozed_until INTEGER,
+                priority INTEGER NOT NULL DEFAULT 1,
+                source TEXT NOT NULL DEFAULT 'user',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                completed_at INTEGER,
+                last_reminded_at INTEGER
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sidekick_items_status_due
+                ON sidekick_items(status, due_at);
+            CREATE INDEX IF NOT EXISTS idx_sidekick_items_updated
+                ON sidekick_items(updated_at DESC);
+
+            CREATE TABLE IF NOT EXISTS sidekick_facts (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL DEFAULT 'general',
+                content TEXT NOT NULL,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                used_at INTEGER
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sidekick_facts_pinned
+                ON sidekick_facts(pinned DESC, updated_at DESC);
+
+            CREATE TABLE IF NOT EXISTS sidekick_routines (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'brief',
+                prompt_or_target TEXT NOT NULL,
+                repeat_rule TEXT NOT NULL DEFAULT 'daily',
+                next_run_at INTEGER,
+                paused INTEGER NOT NULL DEFAULT 0,
+                last_run_at INTEGER,
+                last_result TEXT,
+                last_error TEXT,
+                run_count INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sidekick_focus_sessions (
+                id TEXT PRIMARY KEY,
+                task TEXT NOT NULL,
+                planned_minutes INTEGER NOT NULL,
+                started_at INTEGER NOT NULL,
+                ends_at INTEGER NOT NULL,
+                ended_at INTEGER,
+                status TEXT NOT NULL DEFAULT 'active',
+                drift_count INTEGER NOT NULL DEFAULT 0,
+                nudges_sent INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS sidekick_tombstones (
+                item_key TEXT PRIMARY KEY,
+                deleted_at INTEGER NOT NULL
             );
             "#,
         )
@@ -1960,6 +2028,408 @@ pub fn unix_now() -> i64 {
         .unwrap_or(0)
 }
 
+fn map_sidekick_item_row(row: &Row<'_>) -> rusqlite::Result<SidekickItemDto> {
+    Ok(SidekickItemDto {
+        id: row.get(0)?,
+        kind: row.get(1)?,
+        title: row.get(2)?,
+        notes: row.get(3)?,
+        status: row.get(4)?,
+        due_at: row.get(5)?,
+        repeat_rule: row.get(6)?,
+        snoozed_until: row.get(7)?,
+        priority: row.get(8)?,
+        source: row.get(9)?,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
+        completed_at: row.get(12)?,
+        last_reminded_at: row.get(13)?,
+    })
+}
+
+fn map_sidekick_fact_row(row: &Row<'_>) -> rusqlite::Result<SidekickFactDto> {
+    Ok(SidekickFactDto {
+        id: row.get(0)?,
+        category: row.get(1)?,
+        content: row.get(2)?,
+        pinned: row.get::<_, i64>(3)? != 0,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
+        used_at: row.get(6)?,
+    })
+}
+
+fn map_sidekick_routine_row(row: &Row<'_>) -> rusqlite::Result<SidekickRoutineDto> {
+    Ok(SidekickRoutineDto {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        kind: row.get(2)?,
+        prompt_or_target: row.get(3)?,
+        repeat_rule: row.get(4)?,
+        next_run_at: row.get(5)?,
+        paused: row.get::<_, i64>(6)? != 0,
+        last_run_at: row.get(7)?,
+        last_result: row.get(8)?,
+        last_error: row.get(9)?,
+        run_count: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+fn map_focus_session_row(row: &Row<'_>) -> rusqlite::Result<FocusSessionDto> {
+    Ok(FocusSessionDto {
+        id: row.get(0)?,
+        task: row.get(1)?,
+        planned_minutes: row.get::<_, i64>(2)?.max(1) as u32,
+        started_at: row.get(3)?,
+        ends_at: row.get(4)?,
+        ended_at: row.get(5)?,
+        status: row.get(6)?,
+        drift_count: row.get::<_, i64>(7)?.max(0) as u32,
+        nudges_sent: row.get::<_, i64>(8)?.max(0) as u32,
+    })
+}
+
+impl DbState {
+    pub fn list_sidekick_items(&self, status_filter: Option<&str>) -> Result<Vec<SidekickItemDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut out = Vec::new();
+        if let Some(status) = status_filter.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, kind, title, notes, status, due_at, repeat_rule, snoozed_until, priority, source, created_at, updated_at, completed_at, last_reminded_at
+                     FROM sidekick_items WHERE status = ?1
+                     ORDER BY COALESCE(due_at, 9999999999) ASC, priority DESC, updated_at DESC",
+                )
+                .map_err(|e| format!("Failed to prepare list_sidekick_items: {}", e))?;
+            let rows = stmt
+                .query_map(params![status], map_sidekick_item_row)
+                .map_err(|e| format!("Failed to query sidekick_items: {}", e))?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
+        } else {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, kind, title, notes, status, due_at, repeat_rule, snoozed_until, priority, source, created_at, updated_at, completed_at, last_reminded_at
+                     FROM sidekick_items
+                     ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, COALESCE(due_at, 9999999999) ASC, updated_at DESC",
+                )
+                .map_err(|e| format!("Failed to prepare list_sidekick_items: {}", e))?;
+            let rows = stmt
+                .query_map([], map_sidekick_item_row)
+                .map_err(|e| format!("Failed to query sidekick_items: {}", e))?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_sidekick_item(&self, item: &SidekickItemDto) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO sidekick_items (
+                id, kind, title, notes, status, due_at, repeat_rule, snoozed_until,
+                priority, source, created_at, updated_at, completed_at, last_reminded_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT(id) DO UPDATE SET
+                kind = excluded.kind,
+                title = excluded.title,
+                notes = excluded.notes,
+                status = excluded.status,
+                due_at = excluded.due_at,
+                repeat_rule = excluded.repeat_rule,
+                snoozed_until = excluded.snoozed_until,
+                priority = excluded.priority,
+                source = excluded.source,
+                updated_at = excluded.updated_at,
+                completed_at = excluded.completed_at,
+                last_reminded_at = excluded.last_reminded_at",
+            params![
+                item.id,
+                item.kind,
+                item.title,
+                item.notes,
+                item.status,
+                item.due_at,
+                item.repeat_rule,
+                item.snoozed_until,
+                item.priority,
+                item.source,
+                item.created_at,
+                item.updated_at,
+                item.completed_at,
+                item.last_reminded_at,
+            ],
+        )
+        .map_err(|e| format!("Failed to upsert sidekick_item: {}", e))?;
+        Ok(())
+    }
+
+    pub fn get_sidekick_item(&self, id: &str) -> Result<Option<SidekickItemDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.query_row(
+            "SELECT id, kind, title, notes, status, due_at, repeat_rule, snoozed_until, priority, source, created_at, updated_at, completed_at, last_reminded_at
+             FROM sidekick_items WHERE id = ?1",
+            params![id],
+            map_sidekick_item_row,
+        )
+        .optional()
+        .map_err(|e| format!("Failed to query sidekick_item: {}", e))
+    }
+
+    pub fn delete_sidekick_item(&self, id: &str, now_unix: i64) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let deleted = conn
+            .execute("DELETE FROM sidekick_items WHERE id = ?1", params![id])
+            .map_err(|e| format!("Failed to delete sidekick_item: {}", e))?;
+        if deleted > 0 {
+            let key = format!("item:{}", id);
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO sidekick_tombstones (item_key, deleted_at) VALUES (?1, ?2)",
+                params![key, now_unix],
+            );
+        }
+        Ok(deleted > 0)
+    }
+
+    pub fn list_sidekick_facts(&self) -> Result<Vec<SidekickFactDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, category, content, pinned, created_at, updated_at, used_at
+                 FROM sidekick_facts ORDER BY pinned DESC, updated_at DESC",
+            )
+            .map_err(|e| format!("Failed to prepare list_sidekick_facts: {}", e))?;
+        let rows = stmt
+            .query_map([], map_sidekick_fact_row)
+            .map_err(|e| format!("Failed to query sidekick_facts: {}", e))?;
+        Ok(rows.flatten().collect())
+    }
+
+    pub fn upsert_sidekick_fact(&self, fact: &SidekickFactDto) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO sidekick_facts (id, category, content, pinned, created_at, updated_at, used_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+                category = excluded.category,
+                content = excluded.content,
+                pinned = excluded.pinned,
+                updated_at = excluded.updated_at,
+                used_at = COALESCE(excluded.used_at, sidekick_facts.used_at)",
+            params![
+                fact.id,
+                fact.category,
+                fact.content,
+                i64::from(fact.pinned),
+                fact.created_at,
+                fact.updated_at,
+                fact.used_at,
+            ],
+        )
+        .map_err(|e| format!("Failed to upsert sidekick_fact: {}", e))?;
+        Ok(())
+    }
+
+    pub fn toggle_sidekick_fact_pin(&self, id: &str, now_unix: i64) -> Result<Option<SidekickFactDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "UPDATE sidekick_facts SET pinned = CASE WHEN pinned = 0 THEN 1 ELSE 0 END, updated_at = ?2 WHERE id = ?1",
+            params![id, now_unix],
+        )
+        .map_err(|e| format!("Failed to toggle sidekick_fact pin: {}", e))?;
+        conn.query_row(
+            "SELECT id, category, content, pinned, created_at, updated_at, used_at FROM sidekick_facts WHERE id = ?1",
+            params![id],
+            map_sidekick_fact_row,
+        )
+        .optional()
+        .map_err(|e| format!("Failed to read sidekick_fact: {}", e))
+    }
+
+    pub fn delete_sidekick_fact(&self, id: &str, now_unix: i64) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let deleted = conn
+            .execute("DELETE FROM sidekick_facts WHERE id = ?1", params![id])
+            .map_err(|e| format!("Failed to delete sidekick_fact: {}", e))?;
+        if deleted > 0 {
+            let key = format!("fact:{}", id);
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO sidekick_tombstones (item_key, deleted_at) VALUES (?1, ?2)",
+                params![key, now_unix],
+            );
+        }
+        Ok(deleted > 0)
+    }
+
+    pub fn list_sidekick_routines(&self) -> Result<Vec<SidekickRoutineDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, kind, prompt_or_target, repeat_rule, next_run_at, paused, last_run_at, last_result, last_error, run_count, created_at, updated_at
+                 FROM sidekick_routines ORDER BY paused ASC, COALESCE(next_run_at, 9999999999) ASC, created_at DESC",
+            )
+            .map_err(|e| format!("Failed to prepare list_sidekick_routines: {}", e))?;
+        let rows = stmt
+            .query_map([], map_sidekick_routine_row)
+            .map_err(|e| format!("Failed to query sidekick_routines: {}", e))?;
+        Ok(rows.flatten().collect())
+    }
+
+    pub fn upsert_sidekick_routine(&self, routine: &SidekickRoutineDto) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO sidekick_routines (
+                id, title, kind, prompt_or_target, repeat_rule, next_run_at, paused,
+                last_run_at, last_result, last_error, run_count, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                kind = excluded.kind,
+                prompt_or_target = excluded.prompt_or_target,
+                repeat_rule = excluded.repeat_rule,
+                next_run_at = excluded.next_run_at,
+                paused = excluded.paused,
+                last_run_at = excluded.last_run_at,
+                last_result = excluded.last_result,
+                last_error = excluded.last_error,
+                run_count = excluded.run_count,
+                updated_at = excluded.updated_at",
+            params![
+                routine.id,
+                routine.title,
+                routine.kind,
+                routine.prompt_or_target,
+                routine.repeat_rule,
+                routine.next_run_at,
+                i64::from(routine.paused),
+                routine.last_run_at,
+                routine.last_result,
+                routine.last_error,
+                routine.run_count,
+                routine.created_at,
+                routine.updated_at,
+            ],
+        )
+        .map_err(|e| format!("Failed to upsert sidekick_routine: {}", e))?;
+        Ok(())
+    }
+
+    pub fn get_sidekick_routine(&self, id: &str) -> Result<Option<SidekickRoutineDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.query_row(
+            "SELECT id, title, kind, prompt_or_target, repeat_rule, next_run_at, paused, last_run_at, last_result, last_error, run_count, created_at, updated_at
+             FROM sidekick_routines WHERE id = ?1",
+            params![id],
+            map_sidekick_routine_row,
+        )
+        .optional()
+        .map_err(|e| format!("Failed to read sidekick_routine: {}", e))
+    }
+
+    pub fn delete_sidekick_routine(&self, id: &str) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let deleted = conn
+            .execute("DELETE FROM sidekick_routines WHERE id = ?1", params![id])
+            .map_err(|e| format!("Failed to delete sidekick_routine: {}", e))?;
+        Ok(deleted > 0)
+    }
+
+    pub fn upsert_focus_session(&self, sess: &FocusSessionDto) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO sidekick_focus_sessions (
+                id, task, planned_minutes, started_at, ends_at, ended_at, status, drift_count, nudges_sent
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO UPDATE SET
+                task = excluded.task,
+                planned_minutes = excluded.planned_minutes,
+                ends_at = excluded.ends_at,
+                ended_at = excluded.ended_at,
+                status = excluded.status,
+                drift_count = excluded.drift_count,
+                nudges_sent = excluded.nudges_sent",
+            params![
+                sess.id,
+                sess.task,
+                sess.planned_minutes as i64,
+                sess.started_at,
+                sess.ends_at,
+                sess.ended_at,
+                sess.status,
+                sess.drift_count as i64,
+                sess.nudges_sent as i64,
+            ],
+        )
+        .map_err(|e| format!("Failed to upsert focus_session: {}", e))?;
+        Ok(())
+    }
+
+    pub fn get_active_focus_session(&self) -> Result<Option<FocusSessionDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.query_row(
+            "SELECT id, task, planned_minutes, started_at, ends_at, ended_at, status, drift_count, nudges_sent
+             FROM sidekick_focus_sessions WHERE status = 'active' ORDER BY started_at DESC LIMIT 1",
+            [],
+            map_focus_session_row,
+        )
+        .optional()
+        .map_err(|e| format!("Failed to query active focus session: {}", e))
+    }
+
+    pub fn list_focus_sessions(&self, limit: usize) -> Result<Vec<FocusSessionDto>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task, planned_minutes, started_at, ends_at, ended_at, status, drift_count, nudges_sent
+                 FROM sidekick_focus_sessions ORDER BY started_at DESC LIMIT ?1",
+            )
+            .map_err(|e| format!("Failed to prepare list_focus_sessions: {}", e))?;
+        let rows = stmt
+            .query_map(params![limit.max(1) as i64], map_focus_session_row)
+            .map_err(|e| format!("Failed to query focus_sessions: {}", e))?;
+        Ok(rows.flatten().collect())
+    }
+
+    pub fn list_tombstones(&self) -> Result<BTreeMap<String, i64>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT item_key, deleted_at FROM sidekick_tombstones")
+            .map_err(|e| format!("Failed to prepare list_tombstones: {}", e))?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(|e| format!("Failed to query tombstones: {}", e))?;
+        let mut map = BTreeMap::new();
+        for (k, v) in rows.flatten() {
+            map.insert(k, v);
+        }
+        Ok(map)
+    }
+
+    pub fn upsert_tombstone(&self, item_key: &str, deleted_at: i64) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "INSERT INTO sidekick_tombstones (item_key, deleted_at) VALUES (?1, ?2)
+             ON CONFLICT(item_key) DO UPDATE SET deleted_at = MAX(sidekick_tombstones.deleted_at, excluded.deleted_at)",
+            params![item_key, deleted_at],
+        )
+        .map_err(|e| format!("Failed to upsert tombstone: {}", e))?;
+        Ok(())
+    }
+
+    pub fn prune_old_tombstones(&self, cutoff_unix: i64) -> Result<usize, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM sidekick_tombstones WHERE deleted_at < ?1",
+            params![cutoff_unix],
+        )
+        .map_err(|e| format!("Failed to prune tombstones: {}", e))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2531,5 +3001,103 @@ mod tests {
 
         db.delete_playbook("pb:code:term").expect("delete playbook");
         assert_eq!(db.list_all_playbooks(None).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_v3_to_v4_migration_and_sidekick_crud() {
+        let tmp = tempdir().expect("tempdir");
+        let db_path = tmp.path().join("v3_guidelens.db");
+
+        {
+            let raw = Connection::open(&db_path).expect("create raw v3 db");
+            raw.execute_batch(
+                r#"
+                CREATE TABLE sessions (
+                    id TEXT PRIMARY KEY,
+                    active_app TEXT NOT NULL,
+                    user_query TEXT NOT NULL,
+                    brain_used TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE kv_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+                "#,
+            )
+            .expect("seed v3 schema");
+            raw.pragma_update(None, "user_version", 3).expect("set v3");
+        }
+
+        let db = DbState::open(&db_path).expect("migrate v3 -> v4");
+        assert!(db_path.with_extension("db.bak.v3").exists());
+
+        let item = SidekickItemDto {
+            id: "rem-1".to_string(),
+            kind: "reminder".to_string(),
+            title: "Ship v3 release".to_string(),
+            notes: Some("Run cargo test first".to_string()),
+            status: "open".to_string(),
+            due_at: Some(2_000_000_000),
+            repeat_rule: Some("weekdays".to_string()),
+            snoozed_until: None,
+            priority: 2,
+            source: "user".to_string(),
+            created_at: 1000,
+            updated_at: 1000,
+            completed_at: None,
+            last_reminded_at: None,
+        };
+        db.upsert_sidekick_item(&item).expect("upsert item");
+        assert_eq!(db.list_sidekick_items(Some("open")).unwrap().len(), 1);
+
+        assert!(db.delete_sidekick_item("rem-1", 1050).unwrap());
+        assert_eq!(db.list_sidekick_items(None).unwrap().len(), 0);
+        assert_eq!(db.list_tombstones().unwrap().get("item:rem-1"), Some(&1050));
+
+        let fact = SidekickFactDto {
+            id: "fact-1".to_string(),
+            category: "preference".to_string(),
+            content: "Prefer dark mode UI".to_string(),
+            pinned: false,
+            created_at: 1100,
+            updated_at: 1100,
+            used_at: None,
+        };
+        db.upsert_sidekick_fact(&fact).unwrap();
+        let toggled = db.toggle_sidekick_fact_pin("fact-1", 1110).unwrap().unwrap();
+        assert!(toggled.pinned);
+        assert!(db.delete_sidekick_fact("fact-1", 1120).unwrap());
+
+        let routine = SidekickRoutineDto {
+            id: "rt-1".to_string(),
+            title: "Daily standup summary".to_string(),
+            kind: "screenday_summary".to_string(),
+            prompt_or_target: "Summarize today".to_string(),
+            repeat_rule: "weekdays".to_string(),
+            next_run_at: Some(2_000_000_000),
+            paused: false,
+            last_run_at: None,
+            last_result: None,
+            last_error: None,
+            run_count: 0,
+            created_at: 1200,
+            updated_at: 1200,
+        };
+        db.upsert_sidekick_routine(&routine).unwrap();
+        assert_eq!(db.list_sidekick_routines().unwrap().len(), 1);
+        assert!(db.delete_sidekick_routine("rt-1").unwrap());
+
+        let focus = FocusSessionDto {
+            id: "foc-1".to_string(),
+            task: "Deep work".to_string(),
+            planned_minutes: 25,
+            started_at: 1300,
+            ends_at: 2800,
+            ended_at: None,
+            status: "active".to_string(),
+            drift_count: 1,
+            nudges_sent: 0,
+        };
+        db.upsert_focus_session(&focus).unwrap();
+        assert_eq!(db.get_active_focus_session().unwrap().unwrap().id, "foc-1");
+        assert_eq!(db.list_focus_sessions(10).unwrap().len(), 1);
     }
 }

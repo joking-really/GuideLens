@@ -1,8 +1,11 @@
+pub mod chords;
+pub mod ink;
+
 use crate::capture;
 use crate::db::DbState;
 use crate::overlay::{self, OverlayState};
 use crate::screenday::ScreenDayState;
-use crate::types::{RectPx, Settings};
+use crate::types::{AreaCropContext, InkEventPayload, RectPx, Settings};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
@@ -369,6 +372,306 @@ pub fn init_input_hooks(app: &AppHandle) -> Result<(), String> {
     );
 
     Ok(())
+}
+
+static CHORD_WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+fn cursor_and_monitor_bounds() -> ((i32, i32), (i32, i32, i32, i32)) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    unsafe {
+        let mut pt = POINT { x: 400, y: 300 };
+        let _ = GetCursorPos(&mut pt);
+        let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            let w = (mi.rcWork.right - mi.rcWork.left).max(640);
+            let h = (mi.rcWork.bottom - mi.rcWork.top).max(480);
+            return ((pt.x, pt.y), (mi.rcWork.left, mi.rcWork.top, w, h));
+        }
+        ((pt.x, pt.y), (0, 0, 1920, 1080))
+    }
+}
+
+#[cfg(not(windows))]
+fn cursor_and_monitor_bounds() -> ((i32, i32), (i32, i32, i32, i32)) {
+    ((400, 300), (0, 0, 1920, 1080))
+}
+
+#[cfg(windows)]
+fn read_key_snapshot() -> chords::KeySnapshot {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_LMENU, VK_RMENU, VK_SHIFT,
+    };
+
+    unsafe {
+        let down = |vk: i32| -> bool { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 };
+        let ctrl = down(VK_CONTROL.0 as i32);
+        let shift = down(VK_SHIFT.0 as i32);
+        let left_alt = down(VK_LMENU.0 as i32);
+        let right_alt = down(VK_RMENU.0 as i32);
+        let lbutton = down(VK_LBUTTON.0 as i32);
+
+        let mut any_other_key = false;
+        for vk in (0x08..=0x09)
+            .chain(std::iter::once(0x0D))
+            .chain(std::iter::once(0x1B))
+            .chain(std::iter::once(0x20))
+            .chain(0x25..=0x2E)
+            .chain(0x30..=0x5A)
+            .chain(0x60..=0x87)
+        {
+            if down(vk) {
+                any_other_key = true;
+                break;
+            }
+        }
+
+        chords::KeySnapshot {
+            ctrl,
+            shift,
+            left_alt,
+            right_alt,
+            any_other_key,
+            lbutton,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn read_key_snapshot() -> chords::KeySnapshot {
+    chords::KeySnapshot::default()
+}
+
+pub fn summon_quick_ask_window(app: &AppHandle) {
+    capture::remember_foreground_window();
+    let ((cx, cy), (mx, my, mw, mh)) = cursor_and_monitor_bounds();
+    let (px, py) = chords::compute_quick_ask_position(cx, cy, mx, my, mw, mh, 440, 76);
+
+    if let Some(win) = app.get_webview_window("quick_ask") {
+        let _ = win.set_position(tauri::PhysicalPosition::new(px, py));
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    } else if let Some(bar) = app.get_webview_window("bar") {
+        let _ = bar.unminimize();
+        let _ = bar.show();
+        let _ = bar.set_focus();
+    }
+    let _ = app.emit(
+        "quick-ask-summoned",
+        serde_json::json!({ "cursor_x": cx, "cursor_y": cy, "x": px, "y": py }),
+    );
+}
+
+#[tauri::command]
+pub fn summon_quick_ask(app: AppHandle) -> Result<(), String> {
+    summon_quick_ask_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_quick_ask(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("quick_ask") {
+        let _ = win.hide();
+    }
+    Ok(())
+}
+
+/// Starts a lightweight (~20 ms) modifier chord & Circle-to-Ask ink watcher:
+/// - Tap `Ctrl+Shift` -> cursor-side Quick Ask
+/// - Hold `Ctrl+Alt` -> Push-to-Talk (+ optional left-drag screen ink crop)
+pub fn start_chord_watcher(app: AppHandle) {
+    if CHORD_WATCHER_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+
+    #[cfg(windows)]
+    std::thread::Builder::new()
+        .name("guidelens-chord-watcher".to_string())
+        .spawn(move || {
+            use crate::voice::capture::CaptureMode;
+            use crate::voice::VoicePipelineState;
+
+            let started = std::time::Instant::now();
+            let mut tap_machine = chords::ModifierTapMachine::default();
+            let mut ptt_machine = chords::PushToTalkChordMachine::default();
+            let mut ink = ink::InkSession::new();
+            let mut cached_settings = app
+                .try_state::<DbState>()
+                .and_then(|db| db.get_settings().ok())
+                .unwrap_or_default();
+            let mut last_settings_refresh_ms = 0u64;
+
+            loop {
+                std::thread::sleep(Duration::from_millis(20));
+                let now_ms = started.elapsed().as_millis() as u64;
+
+                if now_ms.saturating_sub(last_settings_refresh_ms) >= 500 {
+                    if let Some(db) = app.try_state::<DbState>() {
+                        if let Ok(s) = db.get_settings() {
+                            cached_settings = s;
+                        }
+                    }
+                    last_settings_refresh_ms = now_ms;
+                }
+
+                let snap = read_key_snapshot();
+
+                if !cached_settings.quick_ask_chord.is_empty()
+                    && tap_machine.update(snap, &cached_settings.quick_ask_chord, now_ms)
+                {
+                    summon_quick_ask_window(&app);
+                }
+
+                if !cached_settings.ptt_chord.is_empty() {
+                    let ptt_ev = ptt_machine.update(snap, &cached_settings.ptt_chord, now_ms);
+                    match ptt_ev {
+                        chords::PttEvent::Started => {
+                            capture::remember_foreground_window();
+                            ink.clear();
+                            if cached_settings.circle_to_ask_enabled {
+                                overlay::configure_overlay_window(&app);
+                                if let Some(ov) = app.get_webview_window("overlay") {
+                                    let _ = ov.show();
+                                }
+                            }
+                            if let Some(vp) = app.try_state::<VoicePipelineState>() {
+                                let app_cb = app.clone();
+                                if let Err(err) =
+                                    vp.controller.start(app.clone(), CaptureMode::Ptt, move |_, _| {
+                                        let _ = &app_cb;
+                                    })
+                                {
+                                    log::debug!("PTT capture start skipped: {}", err);
+                                }
+                            }
+                            overlay::show_companion_cue(&app, "Listening (PTT)...");
+                        }
+                        chords::PttEvent::Released | chords::PttEvent::Cancelled => {
+                            let wav_opt = app
+                                .try_state::<VoicePipelineState>()
+                                .and_then(|vp| {
+                                    let w = vp.controller.finish_ptt();
+                                    vp.controller.stop();
+                                    w
+                                });
+
+                            let pts = ink.points().to_vec();
+                            let closed_pts: Vec<[f64; 2]> =
+                                pts.iter().map(|&(x, y)| [x as f64, y as f64]).collect();
+                            ink.clear();
+
+                            let _ = app.emit(
+                                "overlay-ink",
+                                InkEventPayload {
+                                    event: "end".to_string(),
+                                    x: 0.0,
+                                    y: 0.0,
+                                    closed_loop: (!closed_pts.is_empty()).then_some(closed_pts),
+                                },
+                            );
+
+                            if matches!(ptt_ev, chords::PttEvent::Released) {
+                                let app_task = app.clone();
+                                let settings_clone = cached_settings.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let area_crop: Option<AreaCropContext> = if pts.len() >= 3 {
+                                        tokio::task::spawn_blocking({
+                                            let app_cap = app_task.clone();
+                                            move || {
+                                                let live = capture::capture_for_live_grounding(Some(
+                                                    &app_cap,
+                                                ))
+                                                .ok()?;
+                                                let dyn_img =
+                                                    image::DynamicImage::ImageRgba8(live.image);
+                                                ink::crop_and_draw_ink(
+                                                    &dyn_img,
+                                                    live.monitor.x,
+                                                    live.monitor.y,
+                                                    &pts,
+                                                )
+                                            }
+                                        })
+                                        .await
+                                        .ok()
+                                        .flatten()
+                                    } else {
+                                        None
+                                    };
+
+                                    let mut text = String::new();
+                                    let mut engine = settings_clone.stt_engine.clone();
+                                    if let Some(wav_bytes) = wav_opt {
+                                        if let Some(brain) =
+                                            app_task.try_state::<crate::brain::BrainState>()
+                                        {
+                                            let vocab =
+                                                crate::voice::build_context_vocab_prompt(&app_task);
+                                            if let Ok((tx, used_eng)) =
+                                                crate::voice::stt::transcribe_audio_smart(
+                                                    &wav_bytes,
+                                                    "wav",
+                                                    &settings_clone.stt_engine,
+                                                    &settings_clone,
+                                                    &brain.secrets,
+                                                    &vocab,
+                                                )
+                                                .await
+                                            {
+                                                text = tx;
+                                                engine = used_eng;
+                                            }
+                                        }
+                                    }
+
+                                    let _ = app_task.emit(
+                                        "voice-ptt-complete",
+                                        serde_json::json!({
+                                            "text": text,
+                                            "engine": engine,
+                                            "area_crop": area_crop,
+                                        }),
+                                    );
+                                });
+                            }
+                        }
+                        chords::PttEvent::None => {
+                            if ptt_machine.is_active()
+                                && cached_settings.circle_to_ask_enabled
+                                && snap.lbutton
+                            {
+                                let ((cx, cy), _) = cursor_and_monitor_bounds();
+                                if ink.push_point(cx, cy) {
+                                    let _ = app.emit(
+                                        "overlay-ink",
+                                        InkEventPayload {
+                                            event: "move".to_string(),
+                                            x: cx as f64,
+                                            y: cy as f64,
+                                            closed_loop: None,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
+        .ok();
+
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// Installs the global `WH_MOUSE_LL` (smart auto-advance) and `WH_KEYBOARD_LL` (Esc clear)

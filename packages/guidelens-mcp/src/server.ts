@@ -9,6 +9,7 @@ import {
 import { ZodError } from "zod";
 import { BridgeClient, BridgeClientOptions } from "./bridge.js";
 import {
+  AnnotateInputSchema,
   GuideInputSchema,
   HighlightInputSchema,
   ShowCommandInputSchema,
@@ -165,6 +166,29 @@ export const GUIDELENS_TOOLS: Tool[] = [
     },
   },
   {
+    name: "annotate",
+    description:
+      "Render rich Explain Mode 2.0 screen annotations (SVG circles/arrows/callouts and structured flow/timeline/bar/math/quiz cards) on the user's live screen via GuideLens, or pass clear=true to dismiss annotations.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clear: { type: "boolean" },
+        title: { type: "string" },
+        dim_background: { type: "boolean" },
+        marks: {
+          type: "array",
+          items: { type: "object" },
+        },
+        cards: {
+          type: "array",
+          items: { type: "object" },
+        },
+        scene: { type: "object" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "clear",
     description:
       "Dismiss any active GuideLens screen highlights, magnifier lenses, and floating bar instructions.",
@@ -273,6 +297,24 @@ export async function handleToolCall(
                 ok: res.ok,
                 mode: rawPlan.mode,
                 total_steps: rawPlan.total_steps,
+              }),
+            },
+          ],
+        };
+      }
+
+      case "annotate": {
+        const input = AnnotateInputSchema.parse(safeArgs);
+        const res = await bridge.annotate(input);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                ok: res.ok,
+                clear: input.clear,
+                marks: input.scene?.marks?.length ?? input.marks?.length ?? 0,
+                cards: input.scene?.cards?.length ?? input.cards?.length ?? 0,
               }),
             },
           ],

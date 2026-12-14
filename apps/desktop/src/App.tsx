@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { CursorAskBar } from "./components/CursorAskBar";
 import { FloatingBar } from "./components/FloatingBar";
 import { OnboardingView } from "./components/OnboardingView";
 import { OverlayCanvas } from "./components/OverlayCanvas";
@@ -12,6 +13,7 @@ import { DEFAULT_SETTINGS, type Settings, type SettingsTab } from "./types";
 
 const VALID_SETTINGS_TABS: readonly SettingsTab[] = [
   "overview",
+  "sidekick",
   "diary",
   "graph",
   "companions",
@@ -131,6 +133,10 @@ export const App: React.FC = () => {
 
   if (path === "/overlay") {
     return <OverlayCanvas />;
+  }
+
+  if (path === "/quick-ask") {
+    return <CursorAskBar />;
   }
 
   if (path === "/settings" || path === "/hub" || path === "/onboarding") {

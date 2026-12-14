@@ -69,6 +69,64 @@ export const GuideInputSchema = z.object({
 });
 export type GuideInput = z.input<typeof GuideInputSchema>;
 
+export const AnnotationToneSchema = z.enum(["accent", "info", "warn", "good", "danger"]);
+
+export const AnnotationMarkSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string().min(1),
+  rect: BBoxSchema.optional(),
+  from: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  to: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  label: z.string().optional(),
+  tone: AnnotationToneSchema.optional(),
+  number: z.number().int().min(1).optional(),
+});
+
+export const ExplainCardSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string().min(1),
+  title: z.string().min(1),
+  tone: AnnotationToneSchema.optional(),
+  anchor: z.string().optional(),
+  body: z.string().optional(),
+  items: z.array(z.string()).optional(),
+  nodes: z.array(z.object({ id: z.string(), text: z.string(), tone: AnnotationToneSchema.optional() })).optional(),
+  edges: z.array(z.object({ from: z.string(), to: z.string(), label: z.string().optional() })).optional(),
+  events: z.array(z.object({ when: z.string(), text: z.string() })).optional(),
+  columns: z.array(z.string()).optional(),
+  rows: z.array(z.array(z.string())).optional(),
+  bars: z.array(z.object({ label: z.string(), value: z.number(), tone: AnnotationToneSchema.optional() })).optional(),
+  math_steps: z.array(z.object({ expr: z.string(), note: z.string().optional() })).optional(),
+  questions: z
+    .array(
+      z.object({
+        text: z.string(),
+        options: z.array(z.string()),
+        answer: z.string(),
+        explain: z.string().optional(),
+      })
+    )
+    .optional(),
+});
+
+export const AnnotationSceneSchema = z.object({
+  title: z.string().optional(),
+  marks: z.array(AnnotationMarkSchema).default([]),
+  cards: z.array(ExplainCardSchema).default([]),
+  dim_background: z.boolean().optional().default(false),
+});
+export type AnnotationScene = z.infer<typeof AnnotationSceneSchema>;
+
+export const AnnotateInputSchema = z.object({
+  clear: z.boolean().optional().default(false),
+  scene: AnnotationSceneSchema.optional(),
+  title: z.string().optional(),
+  marks: z.array(AnnotationMarkSchema).optional(),
+  cards: z.array(ExplainCardSchema).optional(),
+  dim_background: z.boolean().optional(),
+});
+export type AnnotateInput = z.input<typeof AnnotateInputSchema>;
+
 export const BridgeConfigSchema = z.object({
   port: z.number().int().min(1).max(65535),
   token: z.string().trim().min(1, "token must not be empty"),

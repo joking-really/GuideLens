@@ -105,6 +105,7 @@ describe("guidelens-mcp bridge, MCP tools, and CLI", () => {
           (req.url === "/v1/highlight" ||
             req.url === "/v1/show_command" ||
             req.url === "/v1/guide" ||
+            req.url === "/v1/annotate" ||
             req.url === "/v1/clear")
         ) {
           res.writeHead(200);
@@ -265,13 +266,14 @@ describe("guidelens-mcp bridge, MCP tools, and CLI", () => {
   });
 
   describe("MCP Tools (capture_screen, highlight, show_command, guide, clear)", () => {
-    it("exposes all 5 required MCP tools", () => {
+    it("exposes all 6 required MCP tools", () => {
       const toolNames = GUIDELENS_TOOLS.map((t) => t.name);
       expect(toolNames).toEqual([
         "capture_screen",
         "highlight",
         "show_command",
         "guide",
+        "annotate",
         "clear",
       ]);
     });
@@ -446,6 +448,7 @@ describe("guidelens-mcp bridge, MCP tools, and CLI", () => {
           "highlight",
           "show_command",
           "guide",
+          "annotate",
           "clear",
         ]);
 
@@ -483,6 +486,17 @@ describe("guidelens-mcp bridge, MCP tools, and CLI", () => {
         });
         expect(clearRes.isError).toBeFalsy();
         expect(recordedRequests.at(-1)?.url).toBe("/v1/clear");
+
+        const annRes = await mcpClient.callTool({
+          name: "annotate",
+          arguments: {
+            title: "Architecture",
+            marks: [{ id: "m1", kind: "circle", rect: [0.1, 0.2, 0.2, 0.1], label: "API" }],
+            cards: [{ id: "c1", kind: "list", title: "Steps", items: ["Capture", "Ground"] }],
+          },
+        });
+        expect(annRes.isError).toBeFalsy();
+        expect(recordedRequests.at(-1)?.url).toBe("/v1/annotate");
       } finally {
         await mcpClient.close();
         await mcpServer.close();

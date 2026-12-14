@@ -4,10 +4,14 @@ import {
   isTauriRuntime,
   onNativeSttStatus,
   onNativeSttTranscript,
+  onVoiceAudioLevel,
   pauseNativeStt,
   startNativeStt,
   stopNativeStt,
   transcribeAudio,
+  voicePauseCapture,
+  voiceStartCapture,
+  voiceStopCapture,
 } from "../lib/ipc";
 import type { SttEngine } from "../types";
 
@@ -59,6 +63,8 @@ export interface VoiceIndicatorProps {
   sttEngine: SttEngine;
   pausedForTts?: boolean;
   speaking?: boolean;
+  wakeWordEnabled?: boolean;
+  wakeWordName?: string;
   onToggleMute: (nextEnabled: boolean) => void;
   onTranscript: (text: string, isFinal: boolean) => void;
 }
@@ -127,6 +133,8 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
   sttEngine,
   pausedForTts = false,
   speaking = false,
+  wakeWordEnabled = false,
+  wakeWordName = "GuideLens",
   onToggleMute,
   onTranscript,
 }) => {
@@ -246,9 +254,72 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
     };
   }, [voiceEnabled, sttEngine, pausedForTts]);
 
+  // Native WinMM v3 Voice Pipeline inside Tauri for `auto` & `local_whisper`
+  useEffect(() => {
+    if (
+      (sttEngine !== "auto" && sttEngine !== "local_whisper") ||
+      !isTauriRuntime()
+    ) {
+      return;
+    }
+
+    if (!voiceEnabled && !wakeWordEnabled) {
+      setListening(false);
+      setMicLevel(0);
+      return;
+    }
+
+    let disposed = false;
+    const mode = wakeWordEnabled && !voiceEnabled ? "wake" : "vad";
+    setListening(!pausedForTtsRef.current);
+
+    const unlistenTx = onNativeSttTranscript((payload) => {
+      if (disposed || pausedForTtsRef.current) return;
+      if (payload.text.trim()) {
+        onTranscriptRef.current(payload.text.trim(), payload.is_final);
+      }
+    });
+    const unlistenLevel = onVoiceAudioLevel((ev) => {
+      if (disposed) return;
+      setMicLevel(ev.level);
+    });
+
+    void voiceStartCapture(mode).catch((err) => {
+      if (!disposed) {
+        setListening(false);
+        setSttError(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    return () => {
+      disposed = true;
+      unlistenTx.then((fn) => fn()).catch(() => {});
+      unlistenLevel.then((fn) => fn()).catch(() => {});
+      void voiceStopCapture().catch(() => {});
+      setListening(false);
+      setMicLevel(0);
+    };
+  }, [voiceEnabled, sttEngine, wakeWordEnabled]);
+
+  useEffect(() => {
+    if (
+      (sttEngine !== "auto" && sttEngine !== "local_whisper") ||
+      !isTauriRuntime() ||
+      (!voiceEnabled && !wakeWordEnabled)
+    ) {
+      return;
+    }
+    void voicePauseCapture(pausedForTts).catch(() => {});
+  }, [voiceEnabled, sttEngine, wakeWordEnabled, pausedForTts]);
+
   // Browser Web Speech & MediaRecorder VAD fallback path
   useEffect(() => {
-    if (sttEngine === "web_speech" && isTauriRuntime()) {
+    if (
+      (sttEngine === "web_speech" ||
+        sttEngine === "auto" ||
+        sttEngine === "local_whisper") &&
+      isTauriRuntime()
+    ) {
       return;
     }
 
@@ -641,20 +712,24 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
   }, [voiceEnabled, sttEngine, pausedForTts]);
 
   const engineBadge =
-    sttEngine === "whisper_cpp"
+    sttEngine === "local_whisper" || sttEngine === "whisper_cpp"
       ? "Whisper"
-      : sttEngine === "cloud"
-        ? "Cloud STT"
-        : "Voice";
+      : sttEngine === "auto"
+        ? "Smart Voice"
+        : sttEngine === "cloud"
+          ? "Cloud STT"
+          : "Voice";
 
   const statusTitle = !voiceEnabled
-    ? `${engineBadge}: Muted (click to enable)`
+    ? wakeWordEnabled
+      ? `${engineBadge}: Wake word "${wakeWordName}" active (click to unmute)`
+      : `${engineBadge}: Muted (click to enable)`
     : sttError
       ? `${engineBadge}: ${sttError} (click to mute)`
       : pausedForTts
         ? `${engineBadge}: Paused while GuideLens speaks (click to mute)`
-        : sttEngine === "cloud"
-          ? `${engineBadge}: Active · 680ms VAD (click to mute)`
+        : sttEngine === "cloud" || sttEngine === "auto" || sttEngine === "local_whisper"
+          ? `${engineBadge}: Active (click to mute)`
           : `${engineBadge}: Listening offline (click to mute)`;
 
   const activeWaveform = voiceEnabled && listening && !pausedForTts;

@@ -60,6 +60,20 @@
         "alwaysOnTop": false,
         "visible": false,
         "center": true
+      },
+      {
+        "label": "quick_ask",
+        "title": "GuideLens Quick Ask",
+        "url": "/quick-ask",
+        "width": 440,
+        "height": 76,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "shadow": false
       }
     ],
     "security": {

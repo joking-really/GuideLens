@@ -48,9 +48,11 @@ import { KnowledgeGraphTab } from "./KnowledgeGraphTab";
 import { OverviewTab } from "./OverviewTab";
 import { PrivacySystemTab } from "./PrivacySystemTab";
 import { ScreenDayTab } from "./ScreenDayTab";
+import { SidekickTab } from "./SidekickTab";
 
 export type AdminHubTabId =
   | "overview"
+  | "sidekick"
   | "diary"
   | "graph"
   | "companions"
@@ -69,6 +71,8 @@ export function mapSettingsTabToAdminTab(tab?: SettingsTab): AdminHubTabId {
   switch (tab) {
     case "overview":
       return "overview";
+    case "sidekick":
+      return "sidekick";
     case "diary":
     case "history":
       return "diary";
@@ -97,6 +101,11 @@ const NAV_ITEMS: readonly NavItemMeta[] = [
     id: "overview",
     label: "Overview",
     icon: CompassIcon,
+  },
+  {
+    id: "sidekick",
+    label: "Daily Sidekick",
+    icon: UserIcon,
   },
   {
     id: "diary",
@@ -509,6 +518,13 @@ export const AdminHub: React.FC<AdminHubProps> = ({
               />
             )}
 
+            {activeTab === "sidekick" && (
+              <SidekickTab
+                settings={settings}
+                onUpdateSettings={updateSettings}
+              />
+            )}
+
             {activeTab === "diary" && (
               <ScreenDayTab
                 screenDayStatus={sdStatus}
@@ -517,7 +533,11 @@ export const AdminHub: React.FC<AdminHubProps> = ({
               />
             )}
 
-            {activeTab === "graph" && <KnowledgeGraphTab />}
+            {activeTab === "graph" && (
+              <KnowledgeGraphTab
+                handsEnabled={Boolean(settings.hands_enabled)}
+              />
+            )}
 
             {activeTab === "companions" && (
               <CompanionsVoiceTab

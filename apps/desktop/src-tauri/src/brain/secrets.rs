@@ -20,6 +20,7 @@ pub const SUPPORTED_BYO_PROVIDERS: [&str; 8] = [
 const ACCOUNT_REFRESH_TOKEN: &str = "supabase_refresh_token";
 const ACCOUNT_ACCESS_TOKEN: &str = "supabase_access_token";
 const ACCOUNT_USER_EMAIL: &str = "supabase_user_email";
+const ACCOUNT_SYNC_KEY: &str = "guidelens_sync_key";
 
 pub trait SecretBackend: Send + Sync {
     fn get_secret(&self, account: &str) -> Result<Option<String>, String>;
@@ -300,6 +301,22 @@ impl SecretStore {
         let _ = self.backend.delete_secret(ACCOUNT_REFRESH_TOKEN);
         let _ = self.backend.delete_secret(ACCOUNT_USER_EMAIL);
         Ok(())
+    }
+
+    pub fn set_sync_key(&self, hex_key: &str) -> Result<(), String> {
+        let trimmed = hex_key.trim();
+        if trimmed.is_empty() {
+            return Err("Sync key must not be empty".to_string());
+        }
+        self.backend.set_secret(ACCOUNT_SYNC_KEY, trimmed)
+    }
+
+    pub fn get_sync_key(&self) -> Result<Option<String>, String> {
+        self.backend.get_secret(ACCOUNT_SYNC_KEY)
+    }
+
+    pub fn delete_sync_key(&self) -> Result<(), String> {
+        self.backend.delete_secret(ACCOUNT_SYNC_KEY)
     }
 }
 

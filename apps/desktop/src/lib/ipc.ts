@@ -8,12 +8,15 @@ import {
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   type AgentId,
+  type AnnotationScene,
   type ApiProvider,
+  type AreaCropContext,
   type AskError,
   type AskErrorCode,
   type AskResponse,
   type AuthStatus,
   type BBox,
+  type BrainCooldownDto,
   type BrainKind,
   type BrainMode,
   type BrainStatusPayload,
@@ -24,9 +27,14 @@ import {
   DEFAULT_SETTINGS,
   type DefaultOptionsResponse,
   type DetectedAgent,
+  type DiagnosticsResultDto,
+  type FocusSessionDto,
+  type HandsActionRequest,
+  type HandsActionResult,
   type HistoryDetail,
   type HistorySession,
   type HistoryStep,
+  type InkEventPayload,
   type KgEdgeDto,
   type KgNodeDto,
   type KnowledgeGraphDto,
@@ -36,7 +44,9 @@ import {
   type LiveSessionState,
   type LiveSessionStatus,
   type LiveSessionTurn,
+  type LocalServerInfo,
   type MonitorInfo,
+  type MorningBriefingDto,
   type OllamaPullProgressPayload,
   type OllamaStatus,
   type OverlayCompanionPayload,
@@ -52,12 +62,18 @@ import {
   type SessionGraphSummaryDto,
   type Settings,
   type SettingsTab,
+  type SidekickFactDto,
+  type SidekickItemDto,
+  type SidekickRoutineDto,
   type Step,
   type StepChangedPayload,
   type StepMode,
   type StepPlan,
   type SttEngine,
+  type SyncStatusDto,
   type TinyVocaVoice,
+  type VoiceAudioLevelPayload,
+  type WhisperStatusDto,
 } from "../types";
 import { normalizedToPhysical } from "./overlayGeometry";
 
@@ -222,6 +238,9 @@ export function normalizeAskResponse(raw: unknown): AskResponse {
         : resolvedSteps.map(
             ({ rect_px: _r, source: _s, ...stepFields }) => stepFields,
           ),
+    annotations: isRecord(planObj.annotations)
+      ? (planObj.annotations as unknown as StepPlan["annotations"])
+      : null,
   };
 
   const rawBrain = obj.brain;
@@ -340,6 +359,7 @@ export async function ask(
   query: string,
   brainOverride?: BrainKind,
   forceAi?: boolean,
+  areaCrop?: AreaCropContext | null,
 ): Promise<AskResponse> {
   try {
     const payload: Record<string, unknown> = {
@@ -351,6 +371,10 @@ export async function ask(
     if (forceAi !== undefined) {
       payload.forceAi = forceAi;
       payload.force_ai = forceAi;
+    }
+    if (areaCrop) {
+      payload.areaCrop = areaCrop;
+      payload.area_crop = areaCrop;
     }
     const res = await invoke<unknown>("ask", payload);
     return normalizeAskResponse(res);
@@ -468,6 +492,65 @@ function normalizeSettings(
       typeof obj.bar_blur_enabled === "boolean"
         ? obj.bar_blur_enabled
         : DEFAULT_SETTINGS.bar_blur_enabled,
+    companion_size:
+      obj.companion_size === "compact" ||
+      obj.companion_size === "cursor" ||
+      obj.companion_size === "default"
+        ? obj.companion_size
+        : DEFAULT_SETTINGS.companion_size,
+    wake_word_enabled:
+      typeof obj.wake_word_enabled === "boolean"
+        ? obj.wake_word_enabled
+        : DEFAULT_SETTINGS.wake_word_enabled,
+    wake_word_name:
+      typeof obj.wake_word_name === "string" && obj.wake_word_name.trim()
+        ? obj.wake_word_name.trim()
+        : DEFAULT_SETTINGS.wake_word_name,
+    ptt_chord: Array.isArray(obj.ptt_chord)
+      ? obj.ptt_chord.map((c) => String(c))
+      : DEFAULT_SETTINGS.ptt_chord,
+    quick_ask_chord: Array.isArray(obj.quick_ask_chord)
+      ? obj.quick_ask_chord.map((c) => String(c))
+      : DEFAULT_SETTINGS.quick_ask_chord,
+    circle_to_ask_enabled:
+      typeof obj.circle_to_ask_enabled === "boolean"
+        ? obj.circle_to_ask_enabled
+        : DEFAULT_SETTINGS.circle_to_ask_enabled,
+    voice_thinking_beats:
+      typeof obj.voice_thinking_beats === "boolean"
+        ? obj.voice_thinking_beats
+        : DEFAULT_SETTINGS.voice_thinking_beats,
+    local_whisper_model:
+      typeof obj.local_whisper_model === "string" && obj.local_whisper_model.trim()
+        ? obj.local_whisper_model.trim()
+        : DEFAULT_SETTINGS.local_whisper_model,
+    local_whisper_url:
+      typeof obj.local_whisper_url === "string"
+        ? obj.local_whisper_url
+        : DEFAULT_SETTINGS.local_whisper_url,
+    hands_enabled:
+      typeof obj.hands_enabled === "boolean"
+        ? obj.hands_enabled
+        : DEFAULT_SETTINGS.hands_enabled,
+    focus_distractions: Array.isArray(obj.focus_distractions)
+      ? obj.focus_distractions.map((d) => String(d))
+      : DEFAULT_SETTINGS.focus_distractions,
+    morning_brief_enabled:
+      typeof obj.morning_brief_enabled === "boolean"
+        ? obj.morning_brief_enabled
+        : DEFAULT_SETTINGS.morning_brief_enabled,
+    sync_enabled:
+      typeof obj.sync_enabled === "boolean"
+        ? obj.sync_enabled
+        : DEFAULT_SETTINGS.sync_enabled,
+    sync_folder_path:
+      typeof obj.sync_folder_path === "string"
+        ? obj.sync_folder_path
+        : DEFAULT_SETTINGS.sync_folder_path,
+    sync_device_id:
+      typeof obj.sync_device_id === "string"
+        ? obj.sync_device_id
+        : DEFAULT_SETTINGS.sync_device_id,
   };
 }
 
@@ -2114,6 +2197,475 @@ export function onNativeSttStatus(
       listening: Boolean(obj.listening),
       level: Math.max(0, Math.min(1, Number(obj.level) || 0)),
       error: typeof obj.error === "string" ? obj.error : null,
+    });
+  });
+}
+
+// ============================================================================
+// GuideLens v3.0 Daily Sidekick, Native Voice, Safe Hands, & Discovery IPC
+// ============================================================================
+
+export async function sidekickListItems(
+  statusFilter?: string | null,
+): Promise<SidekickItemDto[]> {
+  const raw = await invokeWithFallback<unknown>(
+    "sidekick_list_items",
+    {
+      statusFilter: statusFilter ?? null,
+      status_filter: statusFilter ?? null,
+    },
+    () => [],
+  );
+  return Array.isArray(raw) ? (raw as SidekickItemDto[]) : [];
+}
+
+export async function sidekickUpsertItem(params: {
+  id?: string | null;
+  kind?: string | null;
+  title: string;
+  notes?: string | null;
+  dueExpr?: string | null;
+  dueAt?: number | null;
+  repeatRule?: string | null;
+  priority?: number | null;
+}): Promise<SidekickItemDto> {
+  return invoke<SidekickItemDto>("sidekick_upsert_item", {
+    id: params.id ?? null,
+    kind: params.kind ?? "reminder",
+    title: params.title,
+    notes: params.notes ?? null,
+    dueExpr: params.dueExpr ?? null,
+    due_expr: params.dueExpr ?? null,
+    dueAt: params.dueAt ?? null,
+    due_at: params.dueAt ?? null,
+    repeatRule: params.repeatRule ?? null,
+    repeat_rule: params.repeatRule ?? null,
+    priority: params.priority ?? 1,
+  });
+}
+
+export async function sidekickCompleteItem(
+  id: string,
+): Promise<SidekickItemDto | null> {
+  return invokeWithFallback<SidekickItemDto | null>(
+    "sidekick_complete_item",
+    { id },
+    () => null,
+  );
+}
+
+export async function sidekickSnoozeItem(
+  id: string,
+  minutes: number,
+): Promise<SidekickItemDto | null> {
+  return invokeWithFallback<SidekickItemDto | null>(
+    "sidekick_snooze_item",
+    { id, minutes },
+    () => null,
+  );
+}
+
+export async function sidekickDeleteItem(id: string): Promise<boolean> {
+  return invokeWithFallback<boolean>("sidekick_delete_item", { id }, () => false);
+}
+
+export async function sidekickListFacts(): Promise<SidekickFactDto[]> {
+  const raw = await invokeWithFallback<unknown>(
+    "sidekick_list_facts",
+    undefined,
+    () => [],
+  );
+  return Array.isArray(raw) ? (raw as SidekickFactDto[]) : [];
+}
+
+export async function sidekickAddFact(
+  content: string,
+  category = "general",
+  pinned = false,
+): Promise<SidekickFactDto> {
+  return invoke<SidekickFactDto>("sidekick_add_fact", {
+    category,
+    content,
+    pinned,
+  });
+}
+
+export async function sidekickTogglePinFact(
+  id: string,
+): Promise<SidekickFactDto | null> {
+  return invokeWithFallback<SidekickFactDto | null>(
+    "sidekick_toggle_pin_fact",
+    { id },
+    () => null,
+  );
+}
+
+export async function sidekickDeleteFact(id: string): Promise<boolean> {
+  return invokeWithFallback<boolean>("sidekick_delete_fact", { id }, () => false);
+}
+
+export async function sidekickListRoutines(): Promise<SidekickRoutineDto[]> {
+  const raw = await invokeWithFallback<unknown>(
+    "sidekick_list_routines",
+    undefined,
+    () => [],
+  );
+  return Array.isArray(raw) ? (raw as SidekickRoutineDto[]) : [];
+}
+
+export async function sidekickAddRoutine(params: {
+  title: string;
+  kind?: string;
+  promptOrTarget: string;
+  repeatRule: string;
+  firstDueExpr?: string | null;
+}): Promise<SidekickRoutineDto> {
+  return invoke<SidekickRoutineDto>("sidekick_add_routine", {
+    title: params.title,
+    kind: params.kind ?? "brief",
+    promptOrTarget: params.promptOrTarget,
+    prompt_or_target: params.promptOrTarget,
+    repeatRule: params.repeatRule,
+    repeat_rule: params.repeatRule,
+    firstDueExpr: params.firstDueExpr ?? null,
+    first_due_expr: params.firstDueExpr ?? null,
+  });
+}
+
+export async function sidekickToggleRoutine(
+  id: string,
+  paused: boolean,
+): Promise<SidekickRoutineDto | null> {
+  return invokeWithFallback<SidekickRoutineDto | null>(
+    "sidekick_toggle_routine",
+    { id, paused },
+    () => null,
+  );
+}
+
+export async function sidekickRunRoutineNow(
+  id: string,
+): Promise<SidekickRoutineDto | null> {
+  return invokeWithFallback<SidekickRoutineDto | null>(
+    "sidekick_run_routine_now",
+    { id },
+    () => null,
+  );
+}
+
+export async function sidekickDeleteRoutine(id: string): Promise<boolean> {
+  return invokeWithFallback<boolean>(
+    "sidekick_delete_routine",
+    { id },
+    () => false,
+  );
+}
+
+export async function sidekickStartFocus(
+  minutes: number,
+  task: string,
+): Promise<FocusSessionDto> {
+  return invoke<FocusSessionDto>("sidekick_start_focus", { minutes, task });
+}
+
+export async function sidekickStopFocus(): Promise<FocusSessionDto | null> {
+  return invokeWithFallback<FocusSessionDto | null>(
+    "sidekick_stop_focus",
+    undefined,
+    () => null,
+  );
+}
+
+export async function sidekickGetFocus(): Promise<FocusSessionDto | null> {
+  return invokeWithFallback<FocusSessionDto | null>(
+    "sidekick_get_focus",
+    undefined,
+    () => null,
+  );
+}
+
+export async function sidekickGetBriefing(): Promise<MorningBriefingDto | null> {
+  return invokeWithFallback<MorningBriefingDto | null>(
+    "sidekick_get_briefing",
+    undefined,
+    () => null,
+  );
+}
+
+export async function sidekickSyncSetup(
+  folderPath: string,
+  passphrase: string,
+): Promise<SyncStatusDto> {
+  return invoke<SyncStatusDto>("sidekick_sync_setup", {
+    folderPath,
+    folder_path: folderPath,
+    passphrase,
+  });
+}
+
+export async function sidekickSyncNow(): Promise<SyncStatusDto> {
+  return invoke<SyncStatusDto>("sidekick_sync_now");
+}
+
+export async function sidekickSyncStatus(): Promise<SyncStatusDto> {
+  return invokeWithFallback<SyncStatusDto>(
+    "sidekick_sync_status",
+    undefined,
+    () => ({
+      enabled: false,
+      configured: false,
+      folder_path: null,
+      device_id: null,
+      last_sync_at: null,
+      peer_devices: 0,
+      items_merged: 0,
+      error: null,
+    }),
+  );
+}
+
+export async function exportDiagnosticsReport(): Promise<DiagnosticsResultDto> {
+  return invoke<DiagnosticsResultDto>("export_diagnostics_report");
+}
+
+export async function exportPlaybookSkillMd(
+  playbookId: string,
+): Promise<string> {
+  return invoke<string>("export_playbook_skill_md", {
+    playbookId,
+    playbook_id: playbookId,
+  });
+}
+
+export async function importPlaybookSkillMd(
+  markdown: string,
+): Promise<CompiledPlaybookDto> {
+  return invoke<CompiledPlaybookDto>("import_playbook_skill_md", {
+    markdown,
+  });
+}
+
+export async function voiceStartCapture(
+  mode: "vad" | "ptt" | "wake" | "off",
+): Promise<void> {
+  await invokeWithFallback<void>("voice_start_capture", { mode }, () => undefined);
+}
+
+export async function voiceStopCapture(): Promise<void> {
+  await invokeWithFallback<void>("voice_stop_capture", undefined, () => undefined);
+}
+
+export async function voicePauseCapture(paused: boolean): Promise<void> {
+  await invokeWithFallback<void>(
+    "voice_pause_capture",
+    { paused },
+    () => undefined,
+  );
+}
+
+export async function whisperStatus(): Promise<WhisperStatusDto> {
+  return invokeWithFallback<WhisperStatusDto>(
+    "whisper_status",
+    undefined,
+    () => ({
+      cli_available: false,
+      cli_path: null,
+      server_reachable: false,
+      server_url: null,
+      models_dir: "",
+      installed_models: [],
+      mic_allowed: true,
+      cloud_providers: [],
+    }),
+  );
+}
+
+export async function whisperDownloadModel(model: string): Promise<string> {
+  return invoke<string>("whisper_download_model", { model });
+}
+
+export async function summonQuickAsk(): Promise<void> {
+  await invokeWithFallback<void>("summon_quick_ask", undefined, () => undefined);
+}
+
+export async function hideQuickAsk(): Promise<void> {
+  await invokeWithFallback<void>("hide_quick_ask", undefined, () => undefined);
+}
+
+export async function executeStepAction(
+  request: HandsActionRequest,
+): Promise<HandsActionResult> {
+  return invokeWithFallback<HandsActionResult>(
+    "execute_step_action",
+    { request },
+    () => ({
+      status: "disabled",
+      reason: "Desktop runtime not available.",
+    }),
+  );
+}
+
+export async function runPlaybookWithHands(
+  playbookId: string,
+  confirmed = false,
+): Promise<HandsActionResult[]> {
+  return invokeWithFallback<HandsActionResult[]>(
+    "run_playbook_with_hands",
+    {
+      playbookId,
+      playbook_id: playbookId,
+      confirmed,
+    },
+    () => [],
+  );
+}
+
+export async function getHandsProtectedApps(): Promise<string[]> {
+  return invokeWithFallback<string[]>(
+    "get_hands_protected_apps",
+    undefined,
+    () => [],
+  );
+}
+
+export async function getBrainCooldowns(): Promise<BrainCooldownDto[]> {
+  return invokeWithFallback<BrainCooldownDto[]>(
+    "get_brain_cooldowns",
+    undefined,
+    () => [],
+  );
+}
+
+export async function clearBrainCooldown(
+  key?: string | null,
+): Promise<BrainCooldownDto[]> {
+  return invokeWithFallback<BrainCooldownDto[]>(
+    "clear_brain_cooldown",
+    { key: key ?? null },
+    () => [],
+  );
+}
+
+export async function discoverLocalModels(): Promise<LocalServerInfo[]> {
+  return invokeWithFallback<LocalServerInfo[]>(
+    "discover_local_models",
+    undefined,
+    () => [],
+  );
+}
+
+export function onVoiceAudioLevel(
+  handler: (payload: VoiceAudioLevelPayload) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("voice-audio-level", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      level: Math.max(0, Math.min(1, Number(obj.level) || 0)),
+      speaking: Boolean(obj.speaking),
+      mode: typeof obj.mode === "string" ? obj.mode : "off",
+    });
+  });
+}
+
+export function onOverlayInk(
+  handler: (payload: InkEventPayload) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("overlay-ink", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      event: typeof obj.event === "string" ? obj.event : "clear",
+      x: Number(obj.x) || 0,
+      y: Number(obj.y) || 0,
+      closed_loop: Array.isArray(obj.closed_loop)
+        ? (obj.closed_loop as [number, number][])
+        : null,
+    });
+  });
+}
+
+export function onOverlayAnnotations(
+  handler: (scene: AnnotationScene | null) => void,
+): Promise<UnlistenFn> {
+  return safeListen<AnnotationScene | null>("overlay-annotations", (payload) => {
+    handler(payload ?? null);
+  });
+}
+
+export function onOverlayGameMode(
+  handler: (payload: { active: boolean }) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("overlay-game-mode", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({ active: Boolean(obj.active) });
+  });
+}
+
+export function onQuickAskSummoned(
+  handler: (payload: { cursor_x: number; cursor_y: number; x: number; y: number }) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("quick-ask-summoned", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      cursor_x: Number(obj.cursor_x) || 0,
+      cursor_y: Number(obj.cursor_y) || 0,
+      x: Number(obj.x) || 0,
+      y: Number(obj.y) || 0,
+    });
+  });
+}
+
+export function onVoicePttComplete(
+  handler: (payload: {
+    text: string;
+    engine: string;
+    area_crop: AreaCropContext | null;
+  }) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("voice-ptt-complete", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      text: typeof obj.text === "string" ? obj.text : "",
+      engine: typeof obj.engine === "string" ? obj.engine : "auto",
+      area_crop: isRecord(obj.area_crop)
+        ? (obj.area_crop as unknown as AreaCropContext)
+        : null,
+    });
+  });
+}
+
+export function onSidekickReminderDue(
+  handler: (item: SidekickItemDto) => void,
+): Promise<UnlistenFn> {
+  return safeListen<SidekickItemDto>("sidekick-reminder-due", (payload) => {
+    if (isRecord(payload)) handler(payload);
+  });
+}
+
+export function onSidekickFocusEvent(
+  handler: (session: FocusSessionDto) => void,
+): Promise<UnlistenFn> {
+  return safeListen<FocusSessionDto>("sidekick-focus-event", (payload) => {
+    if (isRecord(payload)) handler(payload);
+  });
+}
+
+export function onSidekickRoutineRan(
+  handler: (routine: SidekickRoutineDto) => void,
+): Promise<UnlistenFn> {
+  return safeListen<SidekickRoutineDto>("sidekick-routine-ran", (payload) => {
+    if (isRecord(payload)) handler(payload);
+  });
+}
+
+export function onWhisperDownloadProgress(
+  handler: (payload: { model: string; pct: number; status: string }) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("whisper-download-progress", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      model: typeof obj.model === "string" ? obj.model : "",
+      pct: Number(obj.pct) || 0,
+      status: typeof obj.status === "string" ? obj.status : "",
     });
   });
 }

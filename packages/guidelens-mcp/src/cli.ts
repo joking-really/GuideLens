@@ -7,6 +7,7 @@ import { BridgeClient, BridgeClientOptions } from "./bridge.js";
 import { getAgentConfigInfo, writeAgentConfig } from "./install.js";
 import { startStdioMcpServer } from "./server.js";
 import {
+  AnnotateInputSchema,
   CoordsModeSchema,
   SUPPORTED_AGENTS,
   StepPlanInput,
@@ -32,6 +33,7 @@ export function getHelpText(): string {
     "  guidelens highlight <x> <y> <width> <height> <step_label> <instruction_text> [--magnify] [--coords normalized|pixels]",
     '  guidelens command "<cmd>" "<explanation>"',
     "  guidelens guide <plan.json>",
+    "  guidelens annotate <scene.json|--clear>",
     "  guidelens clear",
     "  guidelens mcp",
     `  guidelens install <${SUPPORTED_AGENTS.join("|")}> [--write] [--config <path>]`,
@@ -317,6 +319,29 @@ export async function runCli(
         const validatedPlan = StepPlanSchema.parse(planCandidate);
         const client = new BridgeClient(effectiveBridgeOptions);
         const res = await client.guide(validatedPlan);
+        io.stdout(JSON.stringify(res));
+        return 0;
+      }
+
+      case "annotate": {
+        const client = new BridgeClient(effectiveBridgeOptions);
+        if (flags["clear"] === true) {
+          const res = await client.annotate({ clear: true });
+          io.stdout(JSON.stringify(res));
+          return 0;
+        }
+        const target =
+          typeof flags["scene"] === "string"
+            ? flags["scene"]
+            : positional[1];
+        if (!target) {
+          throw new Error("Usage: guidelens annotate <scene.json|--clear>");
+        }
+        const raw = target.trim().startsWith("{")
+          ? target
+          : await fs.readFile(path.resolve(target), "utf8");
+        const parsed = AnnotateInputSchema.parse(JSON.parse(raw));
+        const res = await client.annotate(parsed);
         io.stdout(JSON.stringify(res));
         return 0;
       }

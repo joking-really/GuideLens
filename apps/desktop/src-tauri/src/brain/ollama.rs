@@ -3,7 +3,10 @@
 use crate::brain::http_client::shared_http_client;
 use crate::brain::json_repair::parse_and_repair_step_plan;
 use crate::brain::provider::{BrainError, BrainErrorCode, BrainProvider, BrainRequest};
-use crate::types::{BrainKind, OllamaPullProgressPayload, StepPlan};
+use crate::types::{
+    BrainKind, LocalModelDescriptor, LocalServerInfo, OllamaPullProgressPayload, Settings,
+    StepPlan,
+};
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use reqwest::Client;
@@ -23,6 +26,8 @@ pub const DEFAULT_OLLAMA_MODEL: &str = "qwen2.5vl:3b";
 pub const SUPPORTED_OLLAMA_MODELS: &[&str] = &[
     "qwen2.5vl:3b",
     "qwen2.5vl:7b",
+    "qwen3-vl:8b",
+    "qwen3-vl:30b-a3b",
     "llama3.2-vision",
 ];
 pub const OLLAMA_INSTALL_URL: &str = "https://ollama.com/download";
@@ -386,6 +391,197 @@ where
     });
 
     Ok(())
+}
+
+pub fn model_looks_vision_capable(id: &str) -> bool {
+    let lower = id.trim().to_ascii_lowercase();
+    [
+        "vl",
+        "vision",
+        "llava",
+        "minicpm",
+        "gemma3",
+        "gemma-3",
+        "pixtral",
+        "moondream",
+        "qwen2.5vl",
+        "qwen3-vl",
+    ]
+    .iter()
+    .any(|tok| lower.contains(tok))
+}
+
+fn build_context_warning(ctx: Option<u32>) -> Option<String> {
+    match ctx {
+        Some(n) if n > 0 && n < 32_768 => Some(format!(
+            "Context length ({} tokens) is below 32K; large screenshots + memory may truncate.",
+            n
+        )),
+        _ => None,
+    }
+}
+
+async fn probe_ollama_context(client: &Client, base_url: &str, model: &str) -> Option<u32> {
+    let url = format!("{}/api/show", base_url.trim_end_matches('/'));
+    let resp = client
+        .post(&url)
+        .timeout(Duration::from_millis(800))
+        .json(&json!({ "name": model }))
+        .send()
+        .await
+        .ok()?;
+    let body: Value = resp.json().await.ok()?;
+    if let Some(info) = body.get("model_info").and_then(|v| v.as_object()) {
+        for (k, v) in info {
+            if k.ends_with(".context_length") {
+                if let Some(n) = v.as_u64() {
+                    return Some(n as u32);
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn probe_openai_local_server(
+    client: &Client,
+    id: &str,
+    label: &str,
+    kind: &str,
+    base_url: &str,
+) -> LocalServerInfo {
+    let clean = base_url.trim().trim_end_matches('/').to_string();
+    let models_url = if clean.ends_with("/v1") {
+        format!("{}/models", clean)
+    } else {
+        format!("{}/v1/models", clean)
+    };
+
+    match client
+        .get(&models_url)
+        .timeout(Duration::from_millis(1200))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let mut models = Vec::new();
+            if let Ok(json_body) = resp.json::<Value>().await {
+                if let Some(arr) = json_body.get("data").and_then(|v| v.as_array()) {
+                    for entry in arr {
+                        let Some(mid) = entry.get("id").and_then(|v| v.as_str()) else {
+                            continue;
+                        };
+                        let ctx = entry
+                            .get("context_length")
+                            .or_else(|| entry.get("max_context_length"))
+                            .and_then(|v| v.as_u64())
+                            .map(|n| n as u32);
+                        models.push(LocalModelDescriptor {
+                            id: mid.to_string(),
+                            name: mid.to_string(),
+                            supports_vision: model_looks_vision_capable(mid),
+                            context_length: ctx,
+                            context_warning: build_context_warning(ctx),
+                        });
+                    }
+                }
+            }
+            LocalServerInfo {
+                id: id.to_string(),
+                label: label.to_string(),
+                kind: kind.to_string(),
+                base_url: clean,
+                reachable: true,
+                models,
+                error: None,
+            }
+        }
+        Ok(resp) => LocalServerInfo {
+            id: id.to_string(),
+            label: label.to_string(),
+            kind: kind.to_string(),
+            base_url: clean,
+            reachable: false,
+            models: Vec::new(),
+            error: Some(format!("HTTP {}", resp.status().as_u16())),
+        },
+        Err(_) => LocalServerInfo {
+            id: id.to_string(),
+            label: label.to_string(),
+            kind: kind.to_string(),
+            base_url: clean,
+            reachable: false,
+            models: Vec::new(),
+            error: None,
+        },
+    }
+}
+
+/// Discovers running local VLM/LLM servers (Ollama, LM Studio, and optional local OpenAI endpoint).
+pub async fn discover_local_servers(settings: &Settings) -> Vec<LocalServerInfo> {
+    let client = shared_http_client();
+    let ollama_url = resolve_ollama_base_url();
+    let ollama_status = check_ollama_status(&ollama_url).await;
+
+    let mut ollama_models = Vec::new();
+    if ollama_status.running {
+        for mid in ollama_status.models.into_iter().take(12) {
+            let ctx = probe_ollama_context(client, &ollama_url, &mid).await;
+            ollama_models.push(LocalModelDescriptor {
+                id: mid.clone(),
+                name: mid.clone(),
+                supports_vision: model_looks_vision_capable(&mid),
+                context_length: ctx,
+                context_warning: build_context_warning(ctx),
+            });
+        }
+    }
+
+    let mut servers = vec![
+        LocalServerInfo {
+            id: "ollama".to_string(),
+            label: "Ollama".to_string(),
+            kind: "ollama".to_string(),
+            base_url: ollama_url,
+            reachable: ollama_status.running,
+            models: ollama_models,
+            error: None,
+        },
+        probe_openai_local_server(
+            client,
+            "lm_studio",
+            "LM Studio (localhost:1234)",
+            "openai_compatible",
+            "http://127.0.0.1:1234/v1",
+        )
+        .await,
+    ];
+
+    if let Some(ref custom_url) = settings.custom_api_base_url {
+        let lower = custom_url.trim().to_ascii_lowercase();
+        if (lower.contains("127.0.0.1") || lower.contains("localhost")) && !lower.contains(":1234") {
+            servers.push(
+                probe_openai_local_server(
+                    client,
+                    "custom_local",
+                    "Custom Local OpenAI Endpoint",
+                    "openai_compatible",
+                    custom_url,
+                )
+                .await,
+            );
+        }
+    }
+
+    servers
+}
+
+#[tauri::command]
+pub async fn discover_local_models(
+    db: tauri::State<'_, crate::db::DbState>,
+) -> Result<Vec<LocalServerInfo>, String> {
+    let settings = db.get_settings().unwrap_or_default();
+    Ok(discover_local_servers(&settings).await)
 }
 
 #[cfg(test)]

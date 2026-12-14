@@ -3,12 +3,15 @@ import {
   copyToClipboard,
   deleteMemoryNode,
   deletePlaybook,
+  exportPlaybookSkillMd,
   getKnowledgeGraph,
   getLearningStats,
+  importPlaybookSkillMd,
   listCompiledPlaybooks,
   listSessionGraphs,
   readGraphMarkdown,
   runPlaybook,
+  runPlaybookWithHands,
 } from "../lib/ipc";
 import type {
   CompiledPlaybookDto,
@@ -49,7 +52,11 @@ function truncateLabel(text: string, maxLen = 20): string {
   return `${text.slice(0, maxLen - 1)}…`;
 }
 
-export const KnowledgeGraphTab: React.FC = () => {
+export const KnowledgeGraphTab: React.FC<{ handsEnabled?: boolean }> = ({
+  handsEnabled = false,
+}) => {
+  const [skillMdDraft, setSkillMdDraft] = useState("");
+  const [showSkillImport, setShowSkillImport] = useState(false);
   const [graph, setGraph] = useState<KnowledgeGraphDto>({
     nodes: [],
     edges: [],
@@ -284,15 +291,60 @@ export const KnowledgeGraphTab: React.FC = () => {
               Verified workflows execute at Tier 0 (0 LLM tokens) via live Windows UI Automation
             </p>
           </div>
-          {playbookNotice && (
-            <span
-              data-testid="playbook-notice"
-              className="text-[11.5px] text-[#E4E4E7] px-2.5 py-1 rounded-md bg-white/[0.05] border border-white/[0.08]"
+          <div className="flex items-center gap-2">
+            {playbookNotice && (
+              <span
+                data-testid="playbook-notice"
+                className="text-[11.5px] text-[#E4E4E7] px-2.5 py-1 rounded-md bg-white/[0.05] border border-white/[0.08]"
+              >
+                {playbookNotice}
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="toggle-import-skill-btn"
+              onClick={() => setShowSkillImport((v) => !v)}
+              className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.10] text-[11px] font-medium text-[#F4F4F5]"
             >
-              {playbookNotice}
-            </span>
-          )}
+              {showSkillImport ? "Close SKILL.md" : "Import SKILL.md"}
+            </button>
+          </div>
         </div>
+
+        {showSkillImport && (
+          <div className="p-3 rounded-lg bg-[#0A0B0D] border border-white/[0.10] space-y-2">
+            <textarea
+              rows={4}
+              value={skillMdDraft}
+              onChange={(e) => setSkillMdDraft(e.target.value)}
+              placeholder="Paste portable SKILL.md content (with YAML frontmatter + numbered steps)..."
+              className="w-full rounded-lg bg-[#111317] border border-white/[0.10] px-2.5 py-2 text-[11.5px] font-mono text-[#F4F4F5]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!skillMdDraft.trim()) return;
+                  void importPlaybookSkillMd(skillMdDraft)
+                    .then(async (pb) => {
+                      setSkillMdDraft("");
+                      setShowSkillImport(false);
+                      setPlaybookNotice(`Imported SKILL.md "${pb.display_label}"`);
+                      await loadGraphData(appFilter);
+                    })
+                    .catch((err) =>
+                      setPlaybookNotice(
+                        err instanceof Error ? err.message : "Failed to import SKILL.md",
+                      ),
+                    );
+                }}
+                className="px-3 py-1 rounded-md bg-[#E4E4E7] text-[#09090B] text-[11.5px] font-semibold"
+              >
+                Import Playbook
+              </button>
+            </div>
+          </div>
+        )}
 
         <div
           data-testid="learning-stats-kpi"
@@ -382,6 +434,46 @@ export const KnowledgeGraphTab: React.FC = () => {
                             className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.10] text-[11px] font-medium text-[#F4F4F5] disabled:opacity-40 transition-colors"
                           >
                             {runningPlaybookId === pb.id ? "Running…" : "Run Now"}
+                          </button>
+                          {handsEnabled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void runPlaybookWithHands(pb.id, false)
+                                  .then((res) =>
+                                    setPlaybookNotice(
+                                      `Hands ran ${res.length} step(s) for "${pb.display_label}"`,
+                                    ),
+                                  )
+                                  .catch((err) =>
+                                    setPlaybookNotice(
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Hands execution blocked",
+                                    ),
+                                  );
+                              }}
+                              className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-400/35 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                            >
+                              Run For Me
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid={`playbook-export-${pb.id}`}
+                            onClick={() => {
+                              void exportPlaybookSkillMd(pb.id)
+                                .then(async (md) => {
+                                  await copyToClipboard(md);
+                                  setPlaybookNotice(
+                                    `Copied SKILL.md for "${pb.display_label}"`,
+                                  );
+                                })
+                                .catch(() => {});
+                            }}
+                            className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.08] text-[11px] text-[#D4D4D8]"
+                          >
+                            Export SKILL.md
                           </button>
                           <button
                             type="button"

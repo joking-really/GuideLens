@@ -1,7 +1,9 @@
+pub mod fullscreen;
+
 use crate::db::DbState;
 use crate::types::{
-    MonitorInfo, OverlayCompanionPayload, RectPx, ResolvedStep, StepChangedPayload, StepMode,
-    StepSource,
+    AnnotationScene, InkEventPayload, MonitorInfo, OverlayCompanionPayload, RectPx, ResolvedStep,
+    StepChangedPayload, StepMode, StepSource,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -510,7 +512,31 @@ fn clear_overlay_visuals_only(app: &AppHandle) {
         .unwrap_or_default();
 
     let _ = app.emit("overlay-cleared", ());
+    let _ = app.emit("overlay-annotations", Option::<AnnotationScene>::None);
+    let _ = app.emit(
+        "overlay-ink",
+        InkEventPayload {
+            event: "clear".to_string(),
+            x: 0.0,
+            y: 0.0,
+            closed_loop: None,
+        },
+    );
     sync_companion_with_settings(app, &settings);
+}
+
+/// Shows rich Explain Mode 2.0 annotations (marks + structured cards) on the click-through overlay.
+pub fn show_annotations(app: &AppHandle, scene: &AnnotationScene) {
+    configure_overlay_window(app);
+    if let Some(overlay_win) = app.get_webview_window("overlay") {
+        let _ = overlay_win.show();
+    }
+    let _ = app.emit("overlay-annotations", Some(scene));
+}
+
+/// Clears active Explain Mode 2.0 annotations without disturbing an active step unless requested.
+pub fn clear_annotations(app: &AppHandle) {
+    let _ = app.emit("overlay-annotations", Option::<AnnotationScene>::None);
 }
 
 /// Immediately clears the active step highlight box while keeping the live companion visible
@@ -720,7 +746,9 @@ pub fn sync_companion_with_settings(app: &AppHandle, settings: &crate::types::Se
     }
 
     let companion_only = is_companion_only_mode();
-    if !should_keep_overlay_visible(&settings.companion_id, settings.screenday_enabled, companion_only) {
+    if fullscreen::is_game_mode()
+        || !should_keep_overlay_visible(&settings.companion_id, settings.screenday_enabled, companion_only)
+    {
         let _ = app.emit(
             "overlay-companion",
             OverlayCompanionPayload {

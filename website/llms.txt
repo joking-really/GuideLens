@@ -1,0 +1,34 @@
+# GuideLens v2.3.0
+
+> GuideLens is an open-source (MIT) Windows 10/11 desktop AI copilot and visual MCP bridge built with Rust, Tauri v2, and Windows UI Automation (UIA). It captures your active desktop, snaps a click-through 2.5x magnifier reticle onto exact UI controls, replays verified workflows at 0 LLM tokens, and lets external AI coding/desktop agents inspect and highlight native Windows controls over MCP.
+
+## Official Links
+
+- Website: https://guidelens.axovion.io/
+- Agent Card (A2A / Open Agentic Web): https://guidelens.axovion.io/.well-known/agent.json
+- GitHub Repository: https://github.com/joking-really/GuideLens
+- Latest Windows x64 Installer (.exe): https://github.com/joking-really/GuideLens/releases/download/v2.3.0/GuideLens-v2.3.0-windows-x64.exe
+- Latest Portable Bundle (.zip): https://github.com/joking-really/GuideLens/releases/download/v2.3.0/GuideLens-v2.3.0-windows-x64.zip
+- 3-Minute Demo Video: https://youtu.be/x-D5DxyOj_k
+- GitHub Pages Mirror: https://joking-really.github.io/GuideLens/
+
+## Key Architecture & Capabilities
+
+- **Windows UI Automation Grounding:** Reads live UIA accessibility element bounds (`127.0.0.1:47615` local bridge) and renders a click-through overlay reticle directly over target buttons, inputs, and menus.
+- **Tier-0 Playbook Replay:** Verified step graphs compile into deterministic playbooks that replay with 0 LLM tokens.
+- **5 Brains & Offline STT:** Supports CoArena, Ollama, OpenAI-compatible APIs, Gemini, Groq, and local Windows `System.Speech` offline voice commands.
+- **DWM Acrylic Overlay:** Adjustable 12% to 65% Windows glass tint with animated desktop companions.
+
+## Exposed MCP Tools (`guidelens` server)
+
+- `capture_screen`: Captures the active desktop/window state for visual grounding.
+- `highlight`: Draws a visual reticle/callout on exact screen coordinates or UI elements.
+- `show_command`: Displays a step command overlay to the user.
+- `guide`: Walks the user step by step through an interactive visual workflow.
+- `clear`: Dismisses active on-screen overlays.
+
+## Maintainer & Contact
+
+- Author: Muneeb Ur Rehman (Axovion)
+- Email: muneeb@axovion.io
+- Portfolio: https://muneeb.axovion.io/

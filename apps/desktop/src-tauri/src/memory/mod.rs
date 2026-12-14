@@ -4,6 +4,7 @@
 pub mod compiler;
 pub mod graph_md;
 pub mod retriever;
+pub mod skills_io;
 
 pub use graph_md::{
     days_root_dir, memory_root_dir, today_day_key, write_master_knowledge_graph_md,
@@ -679,6 +680,25 @@ pub fn delete_playbook(db: State<'_, DbState>, playbook_id: String) -> Result<()
 #[tauri::command]
 pub fn get_learning_stats(db: State<'_, DbState>) -> Result<LearningStatsDto, String> {
     db.get_learning_stats()
+}
+
+#[tauri::command]
+pub fn export_playbook_skill_md(
+    db: State<'_, DbState>,
+    playbook_id: String,
+) -> Result<String, String> {
+    let pb = db
+        .get_playbook_by_id(playbook_id.trim())?
+        .ok_or_else(|| format!("Playbook '{}' not found", playbook_id))?;
+    Ok(skills_io::export_playbook_as_skill_md(&pb))
+}
+
+#[tauri::command]
+pub fn import_playbook_skill_md(
+    db: State<'_, DbState>,
+    markdown: String,
+) -> Result<CompiledPlaybookDto, String> {
+    skills_io::import_skill_md_to_playbook(&db, &markdown)
 }
 
 #[cfg(test)]

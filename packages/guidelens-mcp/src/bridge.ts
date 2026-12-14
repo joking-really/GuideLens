@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  AnnotateInput,
+  AnnotateInputSchema,
   BridgeConfig,
   BridgeConfigSchema,
   CaptureResponse,
@@ -237,6 +239,12 @@ export class BridgeClient {
     const raw = await this.request<unknown>("POST", "/v1/guide", {
       plan: validatedPlan,
     });
+    return OkResponseSchema.parse(raw);
+  }
+
+  public async annotate(input: AnnotateInput): Promise<OkResponse> {
+    const validated = AnnotateInputSchema.parse(input);
+    const raw = await this.request<unknown>("POST", "/v1/annotate", validated);
     return OkResponseSchema.parse(raw);
   }
 

@@ -1,5 +1,6 @@
 import React from "react";
-import type { CompanionId } from "../types";
+import { PulseOrbCanvas } from "../components/PulseOrbCanvas";
+import type { CompanionId, CompanionSize } from "../types";
 import "./companionAnimations.css";
 import { getCompanionPersona } from "./personas";
 
@@ -26,7 +27,27 @@ export interface CompanionSpriteProps {
   gazeX?: number;
   gazeY?: number;
   size?: number;
+  companionSize?: CompanionSize;
+  audioLevel?: number;
   className?: string;
+}
+
+export function resolveCompanionPixelSize(
+  explicitSize?: number,
+  companionSize?: CompanionSize,
+): number {
+  if (typeof explicitSize === "number" && explicitSize > 0) {
+    return explicitSize;
+  }
+  switch (companionSize) {
+    case "compact":
+      return 44;
+    case "cursor":
+      return 32;
+    case "default":
+    default:
+      return 64;
+  }
 }
 
 const VALID_EMOTIONS: ReadonlySet<CompanionEmotion> = new Set([
@@ -1085,19 +1106,35 @@ export const CompanionSprite: React.FC<CompanionSpriteProps> = ({
   facing = "right",
   gazeX,
   gazeY,
-  size = 64,
+  size,
+  companionSize,
+  audioLevel = 0,
   className = "",
 }) => {
   if (companionId === "none") {
     return null;
   }
 
+  const pixelSize = resolveCompanionPixelSize(size, companionSize);
   const persona = getCompanionPersona(companionId);
   const resolvedId = persona.id === "none" ? "pixel_cat" : persona.id;
   const effectiveEmotion =
     emotion === "idle" && actionKind
       ? normalizeCompanionEmotion(undefined, actionKind)
       : emotion;
+
+  if (resolvedId === "pulse_orb") {
+    return (
+      <PulseOrbCanvas
+        emotion={effectiveEmotion}
+        facing={facing}
+        size={pixelSize}
+        audioLevel={audioLevel}
+        className={className}
+      />
+    );
+  }
+
   const motionClass = resolveMotionClass(effectiveEmotion);
   const resolvedGazeX = clampGaze(gazeX, facing === "left" ? -0.55 : 0.55);
   const resolvedGazeY = clampGaze(gazeY, 0);
@@ -1110,12 +1147,12 @@ export const CompanionSprite: React.FC<CompanionSpriteProps> = ({
       data-facing={facing}
       data-gaze-x={resolvedGazeX.toFixed(2)}
       data-gaze-y={resolvedGazeY.toFixed(2)}
-      style={{ width: size, height: size }}
+      style={{ width: pixelSize, height: pixelSize }}
       className={`relative inline-flex items-center justify-center select-none pointer-events-none ${motionClass} ${className}`}
     >
       <svg
-        width={size}
-        height={size}
+        width={pixelSize}
+        height={pixelSize}
         viewBox="0 0 64 64"
         fill="none"
         aria-label={`${persona.name} (${effectiveEmotion})`}

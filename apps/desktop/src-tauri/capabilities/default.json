@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for GuideLens windows (bar, overlay, settings)",
-  "windows": ["bar", "overlay", "settings"],
+  "description": "Default capabilities for GuideLens windows (bar, overlay, settings, quick_ask)",
+  "windows": ["bar", "overlay", "settings", "quick_ask"],
   "permissions": [
     "core:default",
     "core:window:allow-set-size",

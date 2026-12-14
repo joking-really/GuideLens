@@ -17,8 +17,8 @@ import {
 } from "../companions/personas";
 
 describe("companion personas", () => {
-  it("exposes all 4 personas with exact default voice, pitch, and speed metadata", () => {
-    expect(VISIBLE_COMPANIONS).toHaveLength(4);
+  it("exposes all 5 personas with exact default voice, pitch, and speed metadata", () => {
+    expect(VISIBLE_COMPANIONS).toHaveLength(5);
 
     expect(COMPANION_PERSONAS.pixel_cat).toMatchObject({
       id: "pixel_cat",
@@ -47,6 +47,13 @@ describe("companion personas", () => {
       defaultVoice: "M2",
       defaultPitch: 0.0,
       defaultSpeed: 1.02,
+    });
+    expect(COMPANION_PERSONAS.pulse_orb).toMatchObject({
+      id: "pulse_orb",
+      name: "Pulse",
+      defaultVoice: "F2",
+      defaultPitch: 0.5,
+      defaultSpeed: 1.05,
     });
     expect(COMPANION_PERSONAS.none.id).toBe("none");
 

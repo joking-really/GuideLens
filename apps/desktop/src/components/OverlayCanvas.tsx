@@ -14,18 +14,24 @@ import {
   type CompanionEmotion,
   CompanionSprite,
   normalizeCompanionEmotion,
+  resolveCompanionPixelSize,
 } from "../companions/CompanionSprite";
+import { ExplainAnnotationLayer } from "./ExplainAnnotationLayer";
 import {
   clearOverlay,
   getOverlayOrigin,
   getSettings,
   isTauriRuntime,
   onLiveSessionEvent,
+  onOverlayAnnotations,
   onOverlayCleared,
   onOverlayCompanion,
   onOverlayCursor,
+  onOverlayGameMode,
+  onOverlayInk,
   onSettingsChanged,
   onStepChanged,
+  onVoiceAudioLevel,
   toAssetUrl,
 } from "../lib/ipc";
 import {
@@ -38,7 +44,9 @@ import {
   shouldAutoMagnify,
 } from "../lib/overlayGeometry";
 import {
+  type AnnotationScene,
   type CompanionId,
+  type CompanionSize,
   DEFAULT_SETTINGS,
   type LiveSessionState,
   type OverlayCompanionPayload,
@@ -64,6 +72,8 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
   const [companionId, setCompanionId] = useState<CompanionId>(
     DEFAULT_SETTINGS.companion_id,
   );
+  const [companionSizeSetting, setCompanionSizeSetting] =
+    useState<CompanionSize>(DEFAULT_SETTINGS.companion_size ?? "default");
   const [companionWander, setCompanionWander] = useState<boolean>(
     DEFAULT_SETTINGS.companion_wander,
   );
@@ -75,6 +85,11 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
   const [liveSession, setLiveSession] = useState<LiveSessionState | null>(null);
   const [wanderTick, setWanderTick] = useState(0);
   const [cursorPos, setCursorPos] = useState<Point2D | null>(null);
+  const [inkPoints, setInkPoints] = useState<Point2D[]>([]);
+  const [annotationScene, setAnnotationScene] =
+    useState<AnnotationScene | null>(null);
+  const [gameModeActive, setGameModeActive] = useState(false);
+  const [voiceAudioLevel, setVoiceAudioLevel] = useState(0);
 
   const [overlayOrigin, setOverlayOrigin] = useState<{ x: number; y: number }>({
     x: 0,
@@ -112,6 +127,9 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
           setHighContrastSetting(Boolean(s.high_contrast));
           setAlwaysMagnifySetting(Boolean(s.always_magnify));
           setCompanionId(s.companion_id ?? DEFAULT_SETTINGS.companion_id);
+          setCompanionSizeSetting(
+            s.companion_size ?? DEFAULT_SETTINGS.companion_size ?? "default",
+          );
           setCompanionWander(Boolean(s.companion_wander));
           setScreendayEnabled(Boolean(s.screenday_enabled));
         }
@@ -152,6 +170,9 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
         setHighContrastSetting(Boolean(updated.high_contrast));
         setAlwaysMagnifySetting(Boolean(updated.always_magnify));
         setCompanionId(updated.companion_id ?? DEFAULT_SETTINGS.companion_id);
+        setCompanionSizeSetting(
+          updated.companion_size ?? DEFAULT_SETTINGS.companion_size ?? "default",
+        );
         setCompanionWander(Boolean(updated.companion_wander));
         setScreendayEnabled(Boolean(updated.screenday_enabled));
       }
@@ -196,6 +217,41 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
       });
     });
 
+    const unlistenInkPromise = onOverlayInk((ev) => {
+      if (!mounted) return;
+      if (ev.event === "clear" || ev.event === "end") {
+        setInkPoints([]);
+        return;
+      }
+      const scale =
+        typeof window !== "undefined" && window.devicePixelRatio > 0
+          ? window.devicePixelRatio
+          : 1;
+      const origin = overlayOriginRef.current;
+      setInkPoints((prev) => [
+        ...prev.slice(-240),
+        { x: (ev.x - origin.x) / scale, y: (ev.y - origin.y) / scale },
+      ]);
+    });
+
+    const unlistenAnnotationsPromise = onOverlayAnnotations((scene) => {
+      if (mounted) {
+        setAnnotationScene(scene);
+      }
+    });
+
+    const unlistenGameModePromise = onOverlayGameMode((ev) => {
+      if (mounted) {
+        setGameModeActive(ev.active);
+      }
+    });
+
+    const unlistenVoiceLevelPromise = onVoiceAudioLevel((ev) => {
+      if (mounted) {
+        setVoiceAudioLevel(ev.level);
+      }
+    });
+
     const handleResize = () => {
       setViewport({
         w: window.innerWidth || 1920,
@@ -206,6 +262,8 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setPayload(null);
+        setAnnotationScene(null);
+        setInkPoints([]);
         clearOverlay().catch(() => {
           // Ignore error outside Tauri
         });
@@ -228,6 +286,10 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
       unlistenCompanionPromise.then((fn) => fn()).catch(() => {});
       unlistenLivePromise.then((fn) => fn()).catch(() => {});
       unlistenCursorPromise.then((fn) => fn()).catch(() => {});
+      unlistenInkPromise.then((fn) => fn()).catch(() => {});
+      unlistenAnnotationsPromise.then((fn) => fn()).catch(() => {});
+      unlistenGameModePromise.then((fn) => fn()).catch(() => {});
+      unlistenVoiceLevelPromise.then((fn) => fn()).catch(() => {});
     };
   }, []);
 
@@ -429,7 +491,10 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
       isLiveActive ||
       (companionWander && companionOverlay !== null));
 
-  const companionSize = 64;
+  const companionSize = resolveCompanionPixelSize(
+    undefined,
+    companionSizeSetting,
+  );
 
   const targetCompanionAnchor = useMemo(() => {
     if (rect && physicalRect) {
@@ -705,7 +770,39 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
     );
   };
 
+  const renderInkAndAnnotations = () => (
+    <>
+      {inkPoints.length >= 2 && (
+        <svg
+          data-testid="overlay-ink-svg"
+          width={viewport.w}
+          height={viewport.h}
+          className="absolute inset-0 w-full h-full pointer-events-none"
+        >
+          <polyline
+            fill="rgba(56, 189, 248, 0.08)"
+            stroke="#38BDF8"
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={inkPoints.map((p) => `${p.x},${p.y}`).join(" ")}
+          />
+        </svg>
+      )}
+      {annotationScene && (
+        <ExplainAnnotationLayer
+          scene={annotationScene}
+          viewport={viewport}
+          onClose={() => setAnnotationScene(null)}
+        />
+      )}
+    </>
+  );
+
   const renderCompanionLayer = () => {
+    if (gameModeActive) {
+      return null;
+    }
     const showCompanion =
       activeCompanionId !== "none" &&
       ((Boolean(rect) && Boolean(physicalRect)) || shouldShowIdleCompanion);
@@ -764,6 +861,7 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
             gazeX={targetCompanionAnchor.gazeX}
             gazeY={targetCompanionAnchor.gazeY}
             size={companionSize}
+            audioLevel={voiceAudioLevel}
           />
 
           {isScreendayRecording && !rect && (
@@ -815,6 +913,7 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
           height={viewport.h}
           className="w-full h-full pointer-events-none"
         />
+        {renderInkAndAnnotations()}
         {renderCompanionLayer()}
       </div>
     );
@@ -927,7 +1026,8 @@ export const OverlayCanvas: React.FC<OverlayCanvasProps> = ({
         </div>
       )}
 
-      {/* Companion Sprite & Speech Bubble */}
+      {/* Companion Sprite & Speech Bubble + Ink/Annotations */}
+      {renderInkAndAnnotations()}
       {renderCompanionLayer()}
     </div>
   );

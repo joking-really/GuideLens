@@ -86,12 +86,133 @@ impl Step {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnotationTone {
+    #[default]
+    Accent,
+    Emerald,
+    Amber,
+    Coral,
+    Sky,
+    Violet,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnotationMark {
+    pub id: String,
+    pub kind: String,
+    #[serde(default)]
+    pub rect: Option<[f64; 4]>,
+    #[serde(default)]
+    pub from: Option<[f64; 2]>,
+    #[serde(default)]
+    pub to: Option<[f64; 2]>,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub tone: Option<AnnotationTone>,
+    #[serde(default)]
+    pub number: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlowNode {
+    pub id: String,
+    pub text: String,
+    #[serde(default)]
+    pub tone: Option<AnnotationTone>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlowEdge {
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TimelineEvent {
+    pub when: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BarDatum {
+    pub label: String,
+    pub value: f64,
+    #[serde(default)]
+    pub tone: Option<AnnotationTone>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MathStep {
+    pub expr: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuizQuestion {
+    pub text: String,
+    pub options: Vec<String>,
+    pub answer: String,
+    #[serde(default)]
+    pub explain: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExplainCard {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    #[serde(default)]
+    pub tone: Option<AnnotationTone>,
+    #[serde(default)]
+    pub anchor: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub items: Vec<String>,
+    #[serde(default)]
+    pub nodes: Vec<FlowNode>,
+    #[serde(default)]
+    pub edges: Vec<FlowEdge>,
+    #[serde(default)]
+    pub events: Vec<TimelineEvent>,
+    #[serde(default)]
+    pub columns: Vec<String>,
+    #[serde(default)]
+    pub rows: Vec<Vec<String>>,
+    #[serde(default)]
+    pub bars: Vec<BarDatum>,
+    #[serde(default)]
+    pub math_steps: Vec<MathStep>,
+    #[serde(default)]
+    pub questions: Vec<QuizQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AnnotationScene {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub marks: Vec<AnnotationMark>,
+    #[serde(default)]
+    pub cards: Vec<ExplainCard>,
+    #[serde(default)]
+    pub dim_background: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StepPlan {
     #[serde(default)]
     pub mode: StepMode,
     pub total_steps: u32,
     pub steps: Vec<Step>,
+    #[serde(default)]
+    pub annotations: Option<AnnotationScene>,
 }
 
 impl StepPlan {
@@ -387,6 +508,51 @@ fn default_bar_blur_enabled() -> bool {
     true
 }
 
+fn default_companion_size() -> String {
+    "default".to_string()
+}
+
+fn default_wake_word_name() -> String {
+    "GuideLens".to_string()
+}
+
+fn default_ptt_chord() -> Vec<String> {
+    vec!["ctrl".to_string(), "alt".to_string()]
+}
+
+fn default_quick_ask_chord() -> Vec<String> {
+    vec!["ctrl".to_string(), "shift".to_string()]
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_local_whisper_model() -> String {
+    "ggml-base.en.bin".to_string()
+}
+
+pub fn default_focus_distractions() -> Vec<String> {
+    vec![
+        "youtube.com",
+        "reddit.com",
+        "x.com",
+        "twitter.com",
+        "tiktok.com",
+        "instagram.com",
+        "netflix.com",
+        "twitch.tv",
+        "Steam",
+        "Discord",
+        "Epic Games",
+        "Minecraft",
+        "Valorant",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default = "default_brain_mode")]
@@ -455,6 +621,36 @@ pub struct Settings {
     pub bar_opacity: f64,
     #[serde(default = "default_bar_blur_enabled")]
     pub bar_blur_enabled: bool,
+    #[serde(default = "default_companion_size")]
+    pub companion_size: String,
+    #[serde(default)]
+    pub wake_word_enabled: bool,
+    #[serde(default = "default_wake_word_name")]
+    pub wake_word_name: String,
+    #[serde(default = "default_ptt_chord")]
+    pub ptt_chord: Vec<String>,
+    #[serde(default = "default_quick_ask_chord")]
+    pub quick_ask_chord: Vec<String>,
+    #[serde(default = "default_true")]
+    pub circle_to_ask_enabled: bool,
+    #[serde(default = "default_true")]
+    pub voice_thinking_beats: bool,
+    #[serde(default = "default_local_whisper_model")]
+    pub local_whisper_model: String,
+    #[serde(default)]
+    pub local_whisper_url: Option<String>,
+    #[serde(default)]
+    pub hands_enabled: bool,
+    #[serde(default = "default_focus_distractions")]
+    pub focus_distractions: Vec<String>,
+    #[serde(default = "default_true")]
+    pub morning_brief_enabled: bool,
+    #[serde(default)]
+    pub sync_enabled: bool,
+    #[serde(default)]
+    pub sync_folder_path: Option<String>,
+    #[serde(default)]
+    pub sync_device_id: Option<String>,
 }
 
 impl Default for Settings {
@@ -493,6 +689,21 @@ impl Default for Settings {
             summary_byo_model: None,
             bar_opacity: default_bar_opacity(),
             bar_blur_enabled: default_bar_blur_enabled(),
+            companion_size: default_companion_size(),
+            wake_word_enabled: false,
+            wake_word_name: default_wake_word_name(),
+            ptt_chord: default_ptt_chord(),
+            quick_ask_chord: default_quick_ask_chord(),
+            circle_to_ask_enabled: true,
+            voice_thinking_beats: true,
+            local_whisper_model: default_local_whisper_model(),
+            local_whisper_url: None,
+            hands_enabled: false,
+            focus_distractions: default_focus_distractions(),
+            morning_brief_enabled: true,
+            sync_enabled: false,
+            sync_folder_path: None,
+            sync_device_id: None,
         }
     }
 }
@@ -854,6 +1065,205 @@ pub struct HistoryStep {
 pub struct HistoryDetail {
     pub session: HistorySession,
     pub steps: Vec<HistoryStep>,
+}
+
+// ============================================================================
+// GuideLens v3.0 Sidekick, Multimodal Input, Safe Hands & Discovery DTOs
+// ============================================================================
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AreaCropContext {
+    pub rect_px: RectPx,
+    pub image_base64: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SidekickItemDto {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub notes: Option<String>,
+    pub status: String,
+    pub due_at: Option<i64>,
+    pub repeat_rule: Option<String>,
+    pub snoozed_until: Option<i64>,
+    pub priority: i32,
+    pub source: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub completed_at: Option<i64>,
+    pub last_reminded_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SidekickFactDto {
+    pub id: String,
+    pub category: String,
+    pub content: String,
+    pub pinned: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub used_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SidekickRoutineDto {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub prompt_or_target: String,
+    pub repeat_rule: String,
+    pub next_run_at: Option<i64>,
+    pub paused: bool,
+    pub last_run_at: Option<i64>,
+    pub last_result: Option<String>,
+    pub last_error: Option<String>,
+    pub run_count: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FocusSessionDto {
+    pub id: String,
+    pub task: String,
+    pub planned_minutes: u32,
+    pub started_at: i64,
+    pub ends_at: i64,
+    pub ended_at: Option<i64>,
+    pub status: String,
+    pub drift_count: u32,
+    pub nudges_sent: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MorningBriefingDto {
+    pub day_key: String,
+    pub greeting: String,
+    pub overdue_items: Vec<SidekickItemDto>,
+    pub today_items: Vec<SidekickItemDto>,
+    pub recent_projects: Vec<String>,
+    pub recent_meetings: Vec<String>,
+    pub active_focus: Option<FocusSessionDto>,
+    pub spoken_summary: String,
+    pub generated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandsActionRequest {
+    pub action_kind: String,
+    #[serde(default)]
+    pub target_name: Option<String>,
+    #[serde(default)]
+    pub rect_px: Option<RectPx>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    #[serde(default)]
+    pub instruction_line: Option<String>,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum HandsActionResult {
+    Executed {
+        method: String,
+        detail: String,
+    },
+    NeedsConfirmation {
+        reason: String,
+        target_label: String,
+        risk_kind: String,
+    },
+    Blocked {
+        app_name: String,
+        reason: String,
+    },
+    Disabled {
+        reason: String,
+    },
+    Error {
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrainCooldownDto {
+    pub key: String,
+    pub kind: String,
+    pub reason: String,
+    pub until_unix: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LocalModelDescriptor {
+    pub id: String,
+    pub name: String,
+    pub supports_vision: bool,
+    pub context_length: Option<u32>,
+    pub context_warning: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LocalServerInfo {
+    pub id: String,
+    pub label: String,
+    pub kind: String,
+    pub base_url: String,
+    pub reachable: bool,
+    pub models: Vec<LocalModelDescriptor>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WhisperStatusDto {
+    pub cli_available: bool,
+    pub cli_path: Option<String>,
+    pub server_reachable: bool,
+    pub server_url: Option<String>,
+    pub models_dir: String,
+    pub installed_models: Vec<String>,
+    pub mic_allowed: bool,
+    pub cloud_providers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VoiceAudioLevelPayload {
+    pub level: f64,
+    pub speaking: bool,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InkEventPayload {
+    pub event: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub closed_loop: Option<Vec<[f64; 2]>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncStatusDto {
+    pub enabled: bool,
+    pub configured: bool,
+    pub folder_path: Option<String>,
+    pub device_id: Option<String>,
+    pub last_sync_at: Option<i64>,
+    pub peer_devices: usize,
+    pub items_merged: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnosticsResultDto {
+    pub file_path: String,
+    pub bytes: usize,
+    pub redacted_items: usize,
 }
 
 #[cfg(test)]

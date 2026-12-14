@@ -128,6 +128,32 @@ export function encodeWavBlob(
   return new Blob([buffer], { type: "audio/wav" });
 }
 
+export const THINKING_BEAT_PHRASES = [
+  "Hmm, let me take a look.",
+  "One second, checking that now.",
+  "On it, reading the screen.",
+  "Let me check that for you.",
+] as const;
+
+export function trimSilenceFloat32(
+  samples: Float32Array,
+  threshold = 0.004,
+): Float32Array {
+  if (samples.length === 0) return samples;
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]) < threshold) {
+    start++;
+  }
+  if (start >= samples.length) {
+    return new Float32Array(0);
+  }
+  let end = samples.length - 1;
+  while (end > start && Math.abs(samples[end]) < threshold) {
+    end--;
+  }
+  return samples.slice(start, end + 1);
+}
+
 export class TinyVocaClient {
   private readonly modelUrl: string;
   private readonly workerFactory?: () => WorkerLike;
@@ -147,6 +173,12 @@ export class TinyVocaClient {
   private pendingBenchmark: PendingBenchmark | null = null;
   private fallbackSource: { stop: () => void; onended: (() => void) | null } | null =
     null;
+  private readonly thinkingBeatCache = new Map<
+    string,
+    { audio: Float32Array; sampleRate: number }
+  >();
+  private beatCursor = 0;
+  private beatGeneration = 0;
 
   private state: TinyVocaState = {
     status: "idle",
@@ -487,6 +519,14 @@ export class TinyVocaClient {
     text: string,
     opts: TinyVocaSpeakOptions,
   ): Promise<TinyVocaSpeakResult> {
+    return this.speakInternal(text, opts, true);
+  }
+
+  private async speakInternal(
+    text: string,
+    opts: TinyVocaSpeakOptions,
+    cancelBeats: boolean,
+  ): Promise<TinyVocaSpeakResult> {
     const trimmed = text.trim();
     if (!trimmed) {
       return {
@@ -500,7 +540,7 @@ export class TinyVocaClient {
       };
     }
 
-    this.stop();
+    this.stopInternal(cancelBeats);
 
     const speakId = this.nextRequestId++;
     const player = this.ensurePlayer();
@@ -533,7 +573,76 @@ export class TinyVocaClient {
     });
   }
 
+  /**
+   * Play a short spoken acknowledgement ("thinking beat") while the LLM runs,
+   * caching trimmed PCM audio per `(voice, phrase)` for instant replay on repeat calls.
+   */
+  async playThinkingBeat(opts?: {
+    voice?: TinyVocaVoice;
+    speed?: number;
+    phrase?: string;
+  }): Promise<boolean> {
+    const gen = ++this.beatGeneration;
+    const phrase =
+      opts?.phrase?.trim() ||
+      THINKING_BEAT_PHRASES[this.beatCursor++ % THINKING_BEAT_PHRASES.length];
+    const voice: TinyVocaVoice = opts?.voice ?? this.state.voices[0] ?? "F2";
+    const cacheKey = `${voice}::${phrase}`;
+
+    const cached = this.thinkingBeatCache.get(cacheKey);
+    if (cached) {
+      this.stopInternal(false);
+      this.ensurePlayer();
+      const played = this.playFallbackClip(cached.audio, cached.sampleRate);
+      if (played) {
+        this.setState({ status: "speaking", speaking: true, error: null });
+      }
+      return played;
+    }
+
+    try {
+      const result = await this.speakInternal(
+        phrase,
+        {
+          voice,
+          speed: opts?.speed ?? 1.05,
+        },
+        false,
+      );
+      if (gen !== this.beatGeneration || result.cancelled) {
+        return false;
+      }
+      if (result.audio.length > 0) {
+        const trimmed = trimSilenceFloat32(result.audio);
+        if (trimmed.length > 0) {
+          this.thinkingBeatCache.set(cacheKey, {
+            audio: trimmed,
+            sampleRate: result.sampleRate,
+          });
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  clearThinkingBeatCache(): void {
+    this.thinkingBeatCache.clear();
+  }
+
+  getThinkingBeatCacheSize(): number {
+    return this.thinkingBeatCache.size;
+  }
+
   stop(): void {
+    this.stopInternal(true);
+  }
+
+  private stopInternal(cancelBeats: boolean): void {
+    if (cancelBeats) {
+      this.beatGeneration++;
+    }
     this.stopFallbackAudio();
     this.player?.stop();
 
@@ -587,6 +696,7 @@ export class TinyVocaClient {
 
   dispose(): void {
     this.stop();
+    this.thinkingBeatCache.clear();
     if (this.rejectLoad) {
       const reject = this.rejectLoad;
       this.resolveLoad = null;

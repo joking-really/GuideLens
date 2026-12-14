@@ -1,6 +1,6 @@
 //! JSON extraction, syntax repair, and StepPlan schema validation (`decisions.md` §3 + v2 SoM/companion fields).
 
-use crate::types::{Step, StepMode, StepPlan, MAX_INSTRUCTION_CHARS};
+use crate::types::{AnnotationScene, Step, StepMode, StepPlan, MAX_INSTRUCTION_CHARS};
 use serde_json::Value;
 
 /// Extracts and repairs a raw LLM text response into a validated `StepPlan`.
@@ -496,13 +496,56 @@ pub fn repair_value_to_step_plan(root: &Value) -> Result<StepPlan, String> {
         _ => StepMode::Guide,
     };
 
+    let annotations = parse_and_sanitize_annotations(root.get("annotations"));
+
     let mut plan = StepPlan {
         mode,
         total_steps: steps.len() as u32,
         steps,
+        annotations,
     };
     plan.enforce_limits();
     Ok(plan)
+}
+
+fn norm_unit(v: f64) -> f64 {
+    if !v.is_finite() {
+        return 0.0;
+    }
+    if v > 1.0 && v <= 1000.0 {
+        (v / 1000.0).clamp(0.0, 1.0)
+    } else {
+        v.clamp(0.0, 1.0)
+    }
+}
+
+pub fn parse_and_sanitize_annotations(val: Option<&Value>) -> Option<AnnotationScene> {
+    let raw = val?;
+    if raw.is_null() {
+        return None;
+    }
+    let mut scene: AnnotationScene = serde_json::from_value(raw.clone()).ok()?;
+    scene.marks.truncate(10);
+    scene.cards.truncate(3);
+    for m in &mut scene.marks {
+        m.kind = m.kind.trim().to_ascii_lowercase();
+        if let Some([x, y, w, h]) = m.rect {
+            m.rect = Some([norm_unit(x), norm_unit(y), norm_unit(w), norm_unit(h)]);
+        }
+        if let Some([x, y]) = m.from {
+            m.from = Some([norm_unit(x), norm_unit(y)]);
+        }
+        if let Some([x, y]) = m.to {
+            m.to = Some([norm_unit(x), norm_unit(y)]);
+        }
+    }
+    for c in &mut scene.cards {
+        c.kind = c.kind.trim().to_ascii_lowercase();
+    }
+    if scene.marks.is_empty() && scene.cards.is_empty() {
+        return None;
+    }
+    Some(scene)
 }
 
 #[cfg(test)]
@@ -707,5 +750,49 @@ Hope this helps!"#;
         assert_eq!(plan.steps[1].action_kind.as_deref(), Some("complete"));
         assert_eq!(plan.steps[1].companion_emotion.as_deref(), Some("celebrate"));
         assert!(plan.steps[1].goal_complete);
+    }
+
+    #[test]
+    fn parses_and_clamps_explain_annotations_scene() {
+        let raw = r#"{
+            "mode": "explain",
+            "steps": [
+                {
+                    "instruction_line": "Highlighted the OAuth token exchange flow on screen.",
+                    "confidence": 0.9,
+                    "action_kind": "explain"
+                }
+            ],
+            "annotations": {
+                "title": "OAuth2 PKCE Flow",
+                "marks": [
+                    {
+                        "id": "m1",
+                        "kind": "CIRCLE",
+                        "rect": [250, 500, 120, 80],
+                        "label": "Auth Code",
+                        "tone": "accent"
+                    }
+                ],
+                "cards": [
+                    {
+                        "id": "c1",
+                        "kind": "FLOW",
+                        "title": "Token Exchange",
+                        "nodes": [{"id": "a", "text": "Browser"}, {"id": "b", "text": "Token Server"}],
+                        "edges": [{"from": "a", "to": "b", "label": "code_verifier"}]
+                    }
+                ]
+            }
+        }"#;
+
+        let plan = parse_and_repair_step_plan(raw).expect("annotations parse");
+        assert_eq!(plan.mode, StepMode::Explain);
+        let ann = plan.annotations.expect("annotations present");
+        assert_eq!(ann.title.as_deref(), Some("OAuth2 PKCE Flow"));
+        assert_eq!(ann.marks[0].kind, "circle");
+        assert_eq!(ann.marks[0].rect, Some([0.25, 0.5, 0.12, 0.08]));
+        assert_eq!(ann.cards[0].kind, "flow");
+        assert_eq!(ann.cards[0].edges.len(), 1);
     }
 }

@@ -1,6 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  clearBrainCooldown,
   deleteApiKey,
+  discoverLocalModels,
+  getBrainCooldowns,
   ollamaPull,
   ollamaStatus,
   openExternalUrl,
@@ -13,9 +16,11 @@ import {
   API_PROVIDER_LABELS,
   type ApiProvider,
   BRAIN_LABELS,
+  type BrainCooldownDto,
   type BrainMode,
   type ConnectionTestResult,
   type DetectedAgent,
+  type LocalServerInfo,
   OLLAMA_MODELS,
   type OllamaStatus,
   type Settings,
@@ -116,6 +121,31 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionResult, setConnectionResult] =
     useState<ConnectionTestResult | null>(null);
+  const [localServers, setLocalServers] = useState<LocalServerInfo[]>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [cooldowns, setCooldowns] = useState<BrainCooldownDto[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    void getBrainCooldowns()
+      .then((c) => {
+        if (mounted) setCooldowns(Array.isArray(c) ? c : []);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleDiscoverLocal = async () => {
+    setDiscovering(true);
+    try {
+      const list = await discoverLocalModels();
+      setLocalServers(Array.isArray(list) ? list : []);
+    } finally {
+      setDiscovering(false);
+    }
+  };
 
   const movePriority = (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
@@ -696,6 +726,85 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
                     className="h-full bg-[#F4F4F5] transition-all"
                   />
                 </div>
+              </div>
+            )}
+          </section>
+
+          {/* Local Server Auto-Discovery (Ollama / LM Studio / Local OpenAI) & Brain Cooldowns */}
+          <section className="lg:col-span-2 min-w-0 rounded-xl bg-[#111317] border border-white/[0.07] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[13.5px] font-semibold text-[#F4F4F5]">
+                  Local Server Discovery &amp; Failover Cooldowns
+                </h2>
+                <p className="text-[12px] text-[#8E929B]">
+                  Probe Ollama, LM Studio (1234), and local OpenAI endpoints; inspect active rate-limit cooldowns.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {cooldowns.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void clearBrainCooldown(null).then((c) =>
+                        setCooldowns(Array.isArray(c) ? c : []),
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11.5px]"
+                  >
+                    Clear {cooldowns.length} Cooldown(s)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="discover-local-servers-btn"
+                  disabled={discovering}
+                  onClick={() => void handleDiscoverLocal()}
+                  className="px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] text-[#F4F4F5]"
+                >
+                  {discovering ? "Scanning…" : "Scan Local Servers"}
+                </button>
+              </div>
+            </div>
+
+            {localServers.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {localServers.map((srv) => (
+                  <div
+                    key={srv.id}
+                    className="rounded-lg bg-[#0A0B0D] border border-white/[0.07] p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-medium text-[#F4F4F5]">
+                        {srv.label}
+                      </span>
+                      <span
+                        className={
+                          srv.reachable ? "text-emerald-300" : "text-[#71717A]"
+                        }
+                      >
+                        {srv.reachable
+                          ? `${srv.models.length} model(s)`
+                          : "Offline"}
+                      </span>
+                    </div>
+                    {srv.models.slice(0, 4).map((m) => (
+                      <div key={m.id} className="text-[11px] text-[#A1A1AA]">
+                        <span className="font-mono text-[#E4E4E7]">{m.id}</span>
+                        {m.supports_vision && (
+                          <span className="ml-1.5 px-1.5 py-0 rounded bg-sky-500/15 text-sky-300 text-[10px]">
+                            Vision
+                          </span>
+                        )}
+                        {m.context_warning && (
+                          <div className="text-amber-300 text-[10px] mt-0.5">
+                            {m.context_warning}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
             )}
           </section>

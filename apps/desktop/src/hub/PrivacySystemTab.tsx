@@ -3,10 +3,14 @@ import {
   authLogin,
   authLogout,
   billingCheckout,
+  exportDiagnosticsReport,
   openExternalUrl,
   setBarGlass,
+  sidekickSyncNow,
+  sidekickSyncSetup,
+  sidekickSyncStatus,
 } from "../lib/ipc";
-import type { AuthStatus, Settings, SttEngine } from "../types";
+import type { AuthStatus, Settings, SttEngine, SyncStatusDto } from "../types";
 
 export interface PrivacySystemTabProps {
   settings: Settings;
@@ -37,7 +41,17 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [syncFolder, setSyncFolder] = useState(settings.sync_folder_path ?? "");
+  const [syncPassphrase, setSyncPassphrase] = useState("");
+  const [syncStatus, setSyncStatus] = useState<SyncStatusDto | null>(null);
+  const [diagNotice, setDiagNotice] = useState<string | null>(null);
   const accountSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    void sidekickSyncStatus()
+      .then(setSyncStatus)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (focusAccountSeq > 0) {
@@ -405,6 +419,8 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
               className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-2.5 py-1.5 text-[12px] text-[#F4F4F5]"
             >
               <option value="web_speech">Windows Native Speech (Default — Offline)</option>
+              <option value="auto">Smart Auto-Cascade (Whisper → Cloud → Native)</option>
+              <option value="local_whisper">Local Whisper GGML</option>
               <option value="whisper_cpp">Local whisper.cpp</option>
               <option value="cloud">Cloud Whisper (BYO Key)</option>
             </select>
@@ -445,6 +461,26 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
               checked={settings.always_magnify}
               onChange={(e) =>
                 void onUpdateSettings({ always_magnify: e.target.checked })
+              }
+              className="accent-[#F4F4F5]"
+            />
+          </label>
+
+          <label className="px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <span className="block text-[12.5px] text-[#F4F4F5]">
+                Circle-to-Ask Screen Ink (Hold Ctrl+Alt + Drag)
+              </span>
+              <span className="block text-[11.5px] text-[#8E929B]">
+                Crop any circled screen area straight into your VLM prompt
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="circle-to-ask-checkbox"
+              checked={settings.circle_to_ask_enabled !== false}
+              onChange={(e) =>
+                void onUpdateSettings({ circle_to_ask_enabled: e.target.checked })
               }
               className="accent-[#F4F4F5]"
             />
@@ -494,6 +530,14 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
               {
                 keys: "Esc",
                 desc: "Dismiss active step highlight",
+              },
+              {
+                keys: "Ctrl + Shift (Tap)",
+                desc: "Summon cursor-side Quick Ask bar",
+              },
+              {
+                keys: "Ctrl + Alt (Hold)",
+                desc: "Push-to-Talk (+ left-drag Circle-to-Ask)",
               },
             ] as const
           ).map((hk) => (
@@ -577,6 +621,95 @@ export const PrivacySystemTab: React.FC<PrivacySystemTabProps> = ({
 
           {authMessage && (
             <p className="text-[12px] text-[#8E929B]">{authMessage}</p>
+          )}
+        </section>
+
+        {/* E2E Encrypted Folder Sync & Scrubbed Diagnostics */}
+        <section className="rounded-xl bg-[#111317] border border-white/[0.07] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[13.5px] font-semibold text-[#F4F4F5]">
+                Encrypted Folder Sync &amp; Diagnostics
+              </h2>
+              <p className="text-[12px] text-[#8E929B]">
+                Zero-server AES-256-GCM sync via OneDrive/Dropbox/iCloud folder + scrubbed diagnostics bundle.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="export-diagnostics-btn"
+              onClick={() => {
+                void exportDiagnosticsReport()
+                  .then((res) =>
+                    setDiagNotice(
+                      `Saved ${res.file_path} (${res.bytes} bytes, ${res.redacted_items} redacted)`,
+                    ),
+                  )
+                  .catch((err) =>
+                    setDiagNotice(
+                      err instanceof Error ? err.message : "Failed to export diagnostics.",
+                    ),
+                  );
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[#F4F4F5] text-[12px]"
+            >
+              Export Diagnostics
+            </button>
+          </div>
+
+          {diagNotice && (
+            <div className="text-[11.5px] text-emerald-300 font-mono">
+              {diagNotice}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input
+              type="text"
+              value={syncFolder}
+              onChange={(e) => setSyncFolder(e.target.value)}
+              placeholder="C:\Users\...\OneDrive"
+              className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-3 py-1.5 text-[12px] text-[#F4F4F5]"
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              value={syncPassphrase}
+              onChange={(e) => setSyncPassphrase(e.target.value)}
+              placeholder="Sync passphrase (min 8 chars)"
+              className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-3 py-1.5 text-[12px] text-[#F4F4F5]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!syncFolder.trim() || syncPassphrase.length < 8) return;
+                  void sidekickSyncSetup(syncFolder, syncPassphrase)
+                    .then((st) => {
+                      setSyncStatus(st);
+                      setSyncPassphrase("");
+                    })
+                    .catch(() => {});
+                }}
+                className="flex-1 rounded-lg bg-[#F4F4F5] hover:bg-white text-[#0A0B0D] font-medium text-[12px] px-3 py-1.5"
+              >
+                Enable Sync
+              </button>
+              {syncStatus?.configured && (
+                <button
+                  type="button"
+                  onClick={() => void sidekickSyncNow().then(setSyncStatus)}
+                  className="rounded-lg bg-white/[0.06] border border-white/[0.1] text-[#F4F4F5] text-[12px] px-3 py-1.5"
+                >
+                  Sync Now
+                </button>
+              )}
+            </div>
+          </div>
+          {syncStatus?.configured && (
+            <p className="text-[11px] text-[#8E929B]">
+              Device: {syncStatus.device_id} · Peers: {syncStatus.peer_devices} · Merged: {syncStatus.items_merged}
+            </p>
           )}
         </section>
 

@@ -7,9 +7,26 @@
 
 [Live Landing Page](https://joking-really.github.io/GuideLens/) · [3-Min Demo Video](https://youtu.be/x-D5DxyOj_k) · [Latest Windows Download v2.3.0](https://github.com/joking-really/GuideLens/releases/latest) · [MIT License](LICENSE)
 
-**GuideLens** is a low-latency Windows 10/11 desktop copilot with native **DWM Acrylic frosted glass**, **Zero-Token Compiled Playbooks** via live **Windows UI Automation**, 1-click **Default Options**, and a local **MCP visual bridge** (`guidelens-mcp`) for AI coding and desktop agents.
+**GuideLens** is a low-latency Windows 10/11 desktop **Daily Personal AI Sidekick** and multimodal visual copilot with native **DWM Acrylic frosted glass**, **Zero-Token Compiled Playbooks** via live **Windows UI Automation**, offline **`winmm` + Whisper STT / `tiny-voca` TTS**, **Explain Mode 2.0**, **Opt-In Safe Hands**, and a local **MCP visual bridge** (`guidelens-mcp`) for AI coding and desktop agents.
 
 ![GuideLens Floating Command Bar](website/assets/screenshot-floating-bar.png)
+
+---
+
+## What's New in v3.0 (Daily Personal AI Sidekick)
+
+- **Daily Personal AI Sidekick (`apps/desktop/src-tauri/src/sidekick/`)**:
+  - Natural-language **Commitments & Reminders** (`"remind me in 30m to..."`, `"remember that I prefer..."`), **Pinned Personal Facts**, and **Saved Routines** backed by SQLite v4 (`sidekick_items`, `sidekick_facts`, `sidekick_routines`, `sidekick_focus_sessions`) resolved at **Tier 0 (`0` LLM tokens)**.
+  - **Morning Briefing & Focus Mode**: Daily briefing summarizing overdue/today items and Screen Day projects/meetings, plus Focus Mode timers with gentle drift nudging when distracted apps take focus.
+  - **Private E2E Encrypted Folder Sync & Scrubbed Diagnostics**: Zero-cloud folder sync (OneDrive/Dropbox/Syncthing) using `scrypt` key derivation + `AES-256-GCM` envelopes with tombstone merging, plus one-click PII/secret-redacted diagnostic bundles and **`SKILL.md` Playbook Export/Import** (`apps/desktop/src-tauri/src/memory/skills_io.rs`).
+- **Native Windows Voice STT Upgrade (`apps/desktop/src-tauri/src/voice/`)**:
+  - Low-latency `winmm` 16 kHz mono PCM ring buffer with a 350 ms pre-roll buffer, `AdaptiveVad`, custom `WakeWordMatcher`, built-in **GGML Whisper Model Downloader**, and a 4-tier auto-cascade STT router (`local_whisper` -> `cloud` -> Windows native).
+  - Paired with cached `tiny-voca` **Thinking Beats** (`playThinkingBeat` + silence trimming) for immediate conversational voice feedback.
+- **Multimodal Input, Explain Mode 2.0 & Opt-In Safe Hands**:
+  - **`Ctrl + Shift` (tap) Cursor-Side Quick Ask** (`apps/desktop/src/components/CursorAskBar.tsx`) and **`Ctrl + Alt` (hold) Push-to-Talk + Circle-to-Ask** (`apps/desktop/src-tauri/src/input/ink.rs`) for screen ink cropping.
+  - **Explain Mode 2.0 (`apps/desktop/src/components/ExplainAnnotationLayer.tsx`)** + **`annotate` MCP tool**: Interactive flowcharts, timelines, bar charts, step-by-step math, and clickable quiz cards rendered alongside canvas marks.
+  - **Opt-In Safe Hands (`apps/desktop/src-tauri/src/hands/`)**: Off by default (`hands_enabled = false`), with a hard-blocked app list (terminals, password managers, UAC) and explicit confirmation prompts for destructive or financial actions.
+  - **Fullscreen Game Mode Auto-Park (`apps/desktop/src-tauri/src/overlay/fullscreen.rs`)**, **Pulse Gyro Energy Orb** (`pulse_orb` audio-reactive companion with `default`/`compact`/`cursor` sizing), **Brain Cooldown Failover**, and **Ollama / LM Studio / Qwen3-VL** local server auto-discovery.
 
 ---
 
@@ -61,6 +78,7 @@ Choose an interactive on-screen companion (with optional local `tiny-voca` voice
 | **Byte** | `tech_nerd` | Obsidian Bot — matte obsidian visor bot | `M2` |
 | **Sora** | `anime_guide` | Halo Sprite — serene floating halo sprite | `F2` |
 | **Flow** | `minimal_orb` | Concentric Orb — frosted geometric ring | `M2` |
+| **Pulse** | `pulse_orb` | Gyro Energy Orb — audio-reactive holographic core | `F2` |
 
 ---
 
@@ -69,6 +87,8 @@ Choose an interactive on-screen companion (with optional local `tiny-voca` voice
 | Hotkey | Action | Description |
 |---|---|---|
 | `Ctrl + Space` | `toggle_bar` | Toggle floating command bar visibility and focus (`Ctrl + Shift + Space` fallback) |
+| `Ctrl + Shift` (tap) | `quick_ask` | Summon cursor-side Quick Ask bar clamped to active monitor |
+| `Ctrl + Alt` (hold) | `push_to_talk` | Native `winmm` Push-to-Talk voice capture & optional Circle-to-Ask screen ink crop |
 | `Ctrl + Alt + H` | `toggle_bar_only` | Hide or show the top bar while keeping the companion visible (companion-only mode) |
 | `Ctrl + Alt + M` | `toggle_mic` | Toggle Microphone On/Off |
 | `Ctrl + Alt + L` | `toggle_live` | Toggle Live Guidance Session |
@@ -83,7 +103,7 @@ Choose an interactive on-screen companion (with optional local `tiny-voca` voice
 
 | Brain Mode | Backend | How It Works |
 |---|---|---|
-| `local_vlm` | **Ollama (Offline)** | Runs locally at `127.0.0.1:11434` with `qwen2.5vl:3b` (default), `qwen2.5vl:7b`, or `llama3.2-vision` and 1-click model pull. |
+| `local_vlm` | **Local Ollama / LM Studio** | Auto-discovers local endpoints (`127.0.0.1:11434`, `127.0.0.1:1234`) with `qwen2.5vl:3b` (default), `qwen2.5vl:7b`, `qwen3-vl:8b`, `qwen3-vl:30b-a3b`, or `llama3.2-vision`. |
 | `byo_api` | **BYO API Key** | Supports `gemini`, `openai`, `anthropic`, `groq`, and `openrouter`; keys are stored exclusively in **Windows Credential Manager** (`keyring`). |
 | `agent_cli` | **Headless Agent CLI** | Auto-detects installed CLIs (`claude`, `codex`, `gemini`, `agy`, `hermes`) and invokes them headlessly with screen context. |
 | `agent_mcp` | **MCP Visual Bridge** | Lets external agents drive GuideLens's capture and overlay over localhost (`127.0.0.1:47615`, bearer token). |
@@ -117,7 +137,7 @@ npm test
 node dist/cli.js install claude --write
 ```
 
-Exposed MCP tools: `capture_screen`, `highlight`, `show_command`, `guide`, `clear`. See [MCP Setup Guide](docs/mcp-setup.md) for manual configs and standalone CLI commands.
+Exposed MCP tools: `capture_screen`, `highlight`, `show_command`, `guide`, `annotate`, `clear`. See [MCP Setup Guide](docs/mcp-setup.md) for manual configs and standalone CLI commands.
 
 ---
 

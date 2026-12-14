@@ -3,13 +3,16 @@ pub mod bridge;
 pub mod capture;
 pub mod db;
 pub mod grounding;
+pub mod hands;
 pub mod input;
 pub mod locator;
 pub mod memory;
 pub mod overlay;
 pub mod screenday;
 pub mod session;
+pub mod sidekick;
 pub mod types;
+pub mod voice;
 pub mod voice_stt;
 pub mod window_glass;
 
@@ -219,6 +222,8 @@ pub fn run() {
         .manage(LiveSessionManager::new())
         .manage(ScreenDayState::new())
         .manage(voice_stt::NativeSttState::new())
+        .manage(sidekick::SidekickState::new())
+        .manage(voice::VoicePipelineState::new())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -291,6 +296,24 @@ pub fn run() {
             // Start low-CPU cursor gaze emitter (skips work when overlay is hidden)
             overlay::start_cursor_gaze_emitter(handle.clone());
 
+            // Start Daily Sidekick scheduler, Game Mode fullscreen watcher, and modifier chord watcher
+            sidekick::worker::start_sidekick_worker(handle.clone());
+            overlay::fullscreen::start_fullscreen_watcher(handle.clone());
+            input::start_chord_watcher(handle.clone());
+
+            if let Some(qa) = handle.get_webview_window("quick_ask") {
+                let settings = handle
+                    .try_state::<DbState>()
+                    .and_then(|db| db.get_settings().ok())
+                    .unwrap_or_default();
+                window_glass::apply_bar_acrylic(
+                    &qa,
+                    settings.bar_opacity,
+                    settings.bar_blur_enabled,
+                    settings.high_contrast,
+                );
+            }
+
             // Build system tray icon
             if let Err(e) = setup_tray(&handle) {
                 log::warn!("Tray icon setup warning: {}", e);
@@ -350,6 +373,43 @@ pub fn run() {
             screenday::screenday_list_days,
             screenday::screenday_get_day,
             screenday::screenday_generate_summary,
+            brain::get_brain_cooldowns,
+            brain::clear_brain_cooldown,
+            brain::ollama::discover_local_models,
+            sidekick::sidekick_list_items,
+            sidekick::sidekick_upsert_item,
+            sidekick::sidekick_complete_item,
+            sidekick::sidekick_snooze_item,
+            sidekick::sidekick_delete_item,
+            sidekick::sidekick_list_facts,
+            sidekick::sidekick_add_fact,
+            sidekick::sidekick_toggle_pin_fact,
+            sidekick::sidekick_delete_fact,
+            sidekick::sidekick_list_routines,
+            sidekick::sidekick_add_routine,
+            sidekick::sidekick_toggle_routine,
+            sidekick::sidekick_run_routine_now,
+            sidekick::sidekick_delete_routine,
+            sidekick::sidekick_start_focus,
+            sidekick::sidekick_stop_focus,
+            sidekick::sidekick_get_focus,
+            sidekick::sidekick_get_briefing,
+            sidekick::sidekick_sync_setup,
+            sidekick::sidekick_sync_now,
+            sidekick::sidekick_sync_status,
+            sidekick::export_diagnostics_report,
+            memory::export_playbook_skill_md,
+            memory::import_playbook_skill_md,
+            voice::voice_start_capture,
+            voice::voice_stop_capture,
+            voice::voice_pause_capture,
+            voice::whisper_status,
+            voice::whisper_download_model,
+            input::summon_quick_ask,
+            input::hide_quick_ask,
+            hands::execute_step_action,
+            hands::run_playbook_with_hands,
+            hands::get_hands_protected_apps,
         ])
         .on_window_event(|window, event| {
             if window.label() == "bar" {
@@ -358,7 +418,7 @@ pub fn run() {
                     let _ = window.hide();
                     let _ = overlay::clear_overlay_state(window.app_handle());
                 }
-            } else if window.label() == "settings" {
+            } else if window.label() == "settings" || window.label() == "quick_ask" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
@@ -368,3 +428,14 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running GuideLens Tauri application");
 }
+
+#[cfg(all(test, target_os = "windows", target_env = "gnu"))]
+#[link(name = "guidelens_test_manifest", kind = "static")]
+extern "C" {
+    fn guidelens_win_test_manifest_anchor();
+}
+
+#[cfg(all(test, target_os = "windows", target_env = "gnu"))]
+#[used]
+#[allow(dead_code)]
+static _WIN_TEST_MANIFEST_ANCHOR: unsafe extern "C" fn() = guidelens_win_test_manifest_anchor;

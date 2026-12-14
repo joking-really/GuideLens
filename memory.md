@@ -178,3 +178,22 @@
     - `packages/guidelens-mcp`: 16/16 Vitest passed in 324ms.
     - `apps/desktop`: 24/24 Vitest passed in 5.34s, `npm run build` compiled `dist/` in 2.28s.
     - `benchmarks`: 7/7 pytest passed in 0.20s, mock benchmark passed 3/3 (100%, Mean IoU 0.875).
+
+### [2026-12-13 21:02] — GuideLens v3.0: Daily Personal AI Sidekick & Multimodal Architecture Upgrade
+- **Agent:** Antigravity Execution
+- **Task:** Expand GuideLens (clean-room MIT) from v2.3.0 into a **Daily Personal AI Sidekick & Multimodal Visual Copilot** while preserving all 5 Brains, Tier-0 Compiled Playbooks, SoM+UIA+WinRT OCR grounding, Screen Day, `tiny-voca` offline TTS, DWM Acrylic Glass, and `guidelens-mcp`.
+- **Files Created / Modified:**
+  - **Rust Backend (`apps/desktop/src-tauri/`):**
+    - `Cargo.toml`, `tauri.conf.json`, `build.rs`, `src/lib.rs`, `src/types.rs`, `src/db/mod.rs`: SQLite v4 migration (`sidekick_items`, `sidekick_facts`, `sidekick_routines`, `sidekick_focus_sessions`, `sidekick_tombstones`), `scrypt` + `aes-gcm` + `sha2` dependencies, `"quick_ask"` window (`440×76` DWM Acrylic), and Common-Controls v6 `libguidelens_test_manifest.a` GNU test manifest archive so `cargo test` links comctl32 v6 cleanly without duplicating `.rsrc` in binaries.
+    - `src/sidekick/{mod.rs,parser.rs,focus.rs,briefing.rs,diagnostics.rs,sync.rs,worker.rs}`: Tier-0 natural-language commitments/reminders/facts parser, Focus Mode drift watcher (2 consecutive distraction ticks + cooldown), daily Morning Briefing builder, secret/PII-scrubbed diagnostics exporter, E2E encrypted folder sync (`scrypt` + `AES-256-GCM` LWW + tombstones), and 10s background tick worker.
+    - `src/memory/{mod.rs,skills_io.rs}`: Portable `SKILL.md` playbook export and safety-validated import.
+    - `src/voice/{mod.rs,wav.rs,wake.rs,stt.rs,capture.rs}`: Native `winmm` 16 kHz mono PCM ring buffer with 350 ms pre-roll, `AdaptiveVad`, custom `WakeWordMatcher` + goodbye detection, Whisper GGML downloader, and 4-tier smart STT cascade (`local_whisper` -> `cloud` -> Windows native).
+    - `src/overlay/{fullscreen.rs,mod.rs}`, `src/input/{chords.rs,ink.rs,mod.rs}`, `src/hands/{safety.rs,executor.rs,mod.rs}`: Fullscreen Game Mode auto-park (`SHQueryUserNotificationState`), `Ctrl+Shift` tap Cursor-Side Quick Ask & `Ctrl+Alt` hold Push-to-Talk + Circle-to-Ask ink crop, Opt-In Safe Hands (default OFF, `HANDS_OFF_EXES` hard-block, `RISKY_ACTION_KEYWORDS` confirmation gate, UIA + `SendInput` executor), and Explain Mode 2.0 `AnnotationScene`.
+    - `src/brain/{cooldown.rs,intent.rs,mod.rs,router.rs,ollama.rs,prompts.rs,json_repair.rs,commands.rs}`, `src/brain/secrets.rs`, `src/bridge/mod.rs`: `CooldownTracker` failover, inline NL model handoff, Ollama/LM Studio/Qwen3-VL auto-discovery, Explain Mode 2.0 prompt/sanitization, Tier-0 Sidekick NL interception, and bridge `POST /v1/annotate`.
+  - **Desktop Frontend (`apps/desktop/src/`):**
+    - `types.ts`, `lib/ipc.ts`, `lib/tinyVocaClient.ts` (`THINKING_BEAT_PHRASES`, `trimSilenceFloat32`, cached `playThinkingBeat`), `App.tsx`, `companions/{personas.ts,CompanionSprite.tsx}` (`pulse_orb` + `companion_size`), `components/{CursorAskBar.tsx,ExplainAnnotationLayer.tsx,PulseOrbCanvas.tsx,OverlayCanvas.tsx,VoiceIndicator.tsx,FloatingBar.tsx,ResponseBlock.tsx,VoiceStudio.tsx}`, `hub/{SidekickTab.tsx,AdminHub.tsx,OverviewTab.tsx,KnowledgeGraphTab.tsx,CompanionsVoiceTab.tsx,BrainsAgentsTab.tsx,PrivacySystemTab.tsx}`, and `test/{SidekickV3.test.tsx,companionPhysics.test.ts}`.
+  - **MCP & Docs:** `packages/guidelens-mcp/src/{types.ts,bridge.ts,server.ts,cli.ts}`, `packages/guidelens-mcp/tests/bridge-mcp.test.ts`, and `README.md`.
+- **Verification / Test Results:**
+  - `apps/desktop/src-tauri`: `cargo clippy --all-targets -- -D warnings` passed (0 warnings/errors in 5.97s), `cargo test` passed (**126/126** tests in 8.28s), and `cargo build --bin guidelens-desktop` succeeded (2m 12s).
+  - `apps/desktop`: `npx tsc --noEmit` passed (0 errors), `npx vitest run` passed (**10/10** files, **72/72** tests in 18.16s), and `npm run build` compiled `dist/` in 8.92s.
+  - `packages/guidelens-mcp`: `npm run typecheck; npm run build; npm test` passed (**16/16** tests in 371ms).

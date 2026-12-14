@@ -1,12 +1,13 @@
 //! Tauri IPC commands exposed by the `brain` module (`decisions.md` §4 & §6).
 
 use crate::brain::agent_cli::DetectedAgent;
-use crate::brain::byo_api::{test_brain_connection_impl, transcribe_with_whisper_api};
+use crate::brain::byo_api::test_brain_connection_impl;
 use crate::brain::groq_pro::{self, AuthStatus, CheckoutResponse, CloudEndpoints};
 use crate::brain::ollama::{self, resolve_ollama_base_url, OllamaStatus};
 use crate::brain::router::{
     build_grounded_brain_request, build_text_only_grounded_request, resolve_brain_order,
-    route_and_execute, BrainRoutingInput, CaptureContext, ProviderOverrides, RouteExecutionContext,
+    route_and_execute_resilient, BrainRoutingInput, CaptureContext, ProviderOverrides,
+    RouteExecutionContext,
 };
 use crate::brain::{BrainState, LatencyStats};
 use crate::db::{unix_now, DbState};
@@ -15,15 +16,19 @@ use crate::memory::compiler::{
     find_best_tier0_playbook, verify_playbook_on_live_uia,
 };
 use crate::overlay;
+use crate::sidekick::briefing::build_morning_briefing;
+use crate::sidekick::parser::{parse_sidekick_command, SidekickDirectIntent};
+use crate::sidekick::SidekickState;
 use crate::types::{
-    AskResponse, BrainKind, BrainStatusPayload, CompiledPlaybookDto, ConnectionTestResult,
-    GroundedElement, GroundingSnapshot, LatencyBreakdown, LiveSessionTurn, MonitorInfo,
-    ResolvedStep, StepMode, StepPlan,
+    AreaCropContext, AskResponse, BrainKind, BrainStatusPayload, CompiledPlaybookDto,
+    ConnectionTestResult, FocusSessionDto, GroundedElement, GroundingSnapshot, LatencyBreakdown,
+    LiveSessionTurn, MonitorInfo, ResolvedStep, SidekickFactDto, SidekickItemDto,
+    SidekickRoutineDto, Step, StepMode, StepPlan, StepSource,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 pub use crate::brain::byo_api::generate_day_summary_text;
@@ -99,11 +104,13 @@ fn build_plan_from_resolved(resolved_steps: &[ResolvedStep]) -> StepPlan {
         mode,
         total_steps: steps.len().max(1) as u32,
         steps,
+        annotations: None,
     };
     plan.enforce_limits();
     plan
 }
 
+#[allow(clippy::too_many_arguments)]
 fn persist_session_and_steps(
     db: &DbState,
     session_id: &str,
@@ -296,7 +303,7 @@ pub(crate) async fn execute_playbook_tier0(
     })
 }
 
-/// Core 3-tier guidance cascade (`Tier-0 Playbook -> Tier-1 Text/UIA+Graph -> Tier-2 Full Vision SoM`).
+/// Core 3-tier guidance cascade (`Tier-0 Sidekick/Playbook -> Tier-1 Text/UIA+Graph -> Tier-2 Full Vision SoM`).
 pub async fn ask_inner(
     app: &AppHandle,
     db: &DbState,
@@ -305,18 +312,249 @@ pub async fn ask_inner(
     brain: Option<BrainKind>,
     force_ai: bool,
 ) -> Result<AskResponse, String> {
-    let trimmed_query = query.trim().to_string();
+    ask_inner_with_context(app, db, brain_state, query, brain, force_ai, None).await
+}
+
+fn try_execute_tier0_sidekick(
+    app: &AppHandle,
+    db: &DbState,
+    brain_state: &BrainState,
+    query: &str,
+    started: Instant,
+) -> Option<AskResponse> {
+    let now = unix_now();
+    let intent = parse_sidekick_command(query, now)?;
+
+    let (summary, spoken) = match intent {
+        SidekickDirectIntent::AddReminder {
+            title,
+            due_at,
+            repeat_rule,
+        } => {
+            let item = SidekickItemDto {
+                id: Uuid::new_v4().to_string(),
+                kind: "reminder".to_string(),
+                title: title.clone(),
+                notes: None,
+                status: "open".to_string(),
+                due_at,
+                repeat_rule,
+                snoozed_until: None,
+                priority: 1,
+                source: "ask".to_string(),
+                created_at: now,
+                updated_at: now,
+                completed_at: None,
+                last_reminded_at: None,
+            };
+            let _ = db.upsert_sidekick_item(&item);
+            let _ = app.emit("sidekick-items-changed", &item);
+            (
+                format!("Reminder saved: {}", title),
+                format!("Got it, I will remind you to {}.", title),
+            )
+        }
+        SidekickDirectIntent::AddCommitment { title, due_at } => {
+            let item = SidekickItemDto {
+                id: Uuid::new_v4().to_string(),
+                kind: "commitment".to_string(),
+                title: title.clone(),
+                notes: None,
+                status: "open".to_string(),
+                due_at,
+                repeat_rule: None,
+                snoozed_until: None,
+                priority: 1,
+                source: "ask".to_string(),
+                created_at: now,
+                updated_at: now,
+                completed_at: None,
+                last_reminded_at: None,
+            };
+            let _ = db.upsert_sidekick_item(&item);
+            let _ = app.emit("sidekick-items-changed", &item);
+            (
+                format!("Commitment tracked: {}", title),
+                format!("Added commitment: {}.", title),
+            )
+        }
+        SidekickDirectIntent::RememberFact { category, content } => {
+            let fact = SidekickFactDto {
+                id: Uuid::new_v4().to_string(),
+                category,
+                content: content.clone(),
+                pinned: true,
+                created_at: now,
+                updated_at: now,
+                used_at: None,
+            };
+            let _ = db.upsert_sidekick_fact(&fact);
+            (
+                format!("Remembered: {}", content),
+                "Saved to your personal memory facts.".to_string(),
+            )
+        }
+        SidekickDirectIntent::StartFocus { minutes, task } => {
+            let sess = FocusSessionDto {
+                id: Uuid::new_v4().to_string(),
+                task: task.clone(),
+                planned_minutes: minutes.max(1),
+                started_at: now,
+                ends_at: now + i64::from(minutes.max(1)) * 60,
+                ended_at: None,
+                status: "active".to_string(),
+                drift_count: 0,
+                nudges_sent: 0,
+            };
+            let _ = db.upsert_focus_session(&sess);
+            if let Some(sk) = app.try_state::<SidekickState>() {
+                if let Ok(mut guard) = sk.focus.lock() {
+                    guard.start(sess.clone());
+                }
+            }
+            let _ = app.emit("sidekick-focus-event", &sess);
+            (
+                format!("Focus started ({}m): {}", minutes, task),
+                format!("Starting {} minutes of focus on {}.", minutes, task),
+            )
+        }
+        SidekickDirectIntent::StopFocus => {
+            if let Some(sk) = app.try_state::<SidekickState>() {
+                if let Ok(mut guard) = sk.focus.lock() {
+                    if let Some(mut active) = guard.active.clone() {
+                        active.ended_at = Some(now);
+                        active.status = "stopped".to_string();
+                        let _ = db.upsert_focus_session(&active);
+                        let _ = app.emit("sidekick-focus-event", &active);
+                    }
+                    guard.stop();
+                }
+            }
+            (
+                "Focus session ended.".to_string(),
+                "Focus session wrapped up.".to_string(),
+            )
+        }
+        SidekickDirectIntent::ShowBriefing => {
+            let brief = build_morning_briefing(db);
+            (brief.spoken_summary.clone(), brief.spoken_summary)
+        }
+        SidekickDirectIntent::ScheduleRoutine {
+            title,
+            repeat_rule,
+            next_run_at,
+            prompt,
+        } => {
+            let rt = SidekickRoutineDto {
+                id: Uuid::new_v4().to_string(),
+                title: title.clone(),
+                kind: "prompt".to_string(),
+                prompt_or_target: prompt,
+                repeat_rule,
+                next_run_at: Some(next_run_at),
+                paused: false,
+                last_run_at: None,
+                last_result: None,
+                last_error: None,
+                run_count: 0,
+                created_at: now,
+                updated_at: now,
+            };
+            let _ = db.upsert_sidekick_routine(&rt);
+            (
+                format!("Routine scheduled: {}", title),
+                format!("Scheduled routine {}.", title),
+            )
+        }
+    };
+
+    let step = Step {
+        step_number: 1,
+        instruction_line: Step::clamp_instruction(&summary),
+        target_name: None,
+        control_type: None,
+        bbox: None,
+        confidence: 1.0,
+        shortcut: None,
+        terminal_command: None,
+        explanation: Some(summary),
+        spoken_text: Some(Step::clamp_instruction(&spoken)),
+        target_id: None,
+        action_kind: Some("complete".to_string()),
+        companion_emotion: Some("celebrate".to_string()),
+        goal_complete: true,
+    };
+    let resolved = ResolvedStep::from_step(step.clone(), None, StepSource::None);
+    let plan = StepPlan {
+        mode: StepMode::Explain,
+        total_steps: 1,
+        steps: vec![step],
+        annotations: None,
+    };
+    let total_ms = started.elapsed().as_millis() as u64;
+    let latency = LatencyBreakdown {
+        capture_ms: 0,
+        grounding_ms: 0,
+        memory_ms: 0,
+        llm_ms: 0,
+        total_ms,
+    };
+    brain_state.record_latency(latency);
+    overlay::show_companion_cue(app, &spoken);
+    emit_brain_status(app, "done", Some(BrainKind::LocalVlm), None);
+
+    Some(AskResponse {
+        session_id: Uuid::new_v4().to_string(),
+        brain: BrainKind::LocalVlm,
+        plan,
+        resolved_steps: vec![resolved],
+        capture_path: None,
+        monitor: None,
+        latency: Some(latency),
+        resolution_tier: Some("tier0_sidekick".to_string()),
+        tokens_saved: Some(1800),
+        playbook_id: None,
+    })
+}
+
+pub async fn ask_inner_with_context(
+    app: &AppHandle,
+    db: &DbState,
+    brain_state: &BrainState,
+    query: String,
+    brain: Option<BrainKind>,
+    force_ai: bool,
+    area_crop: Option<AreaCropContext>,
+) -> Result<AskResponse, String> {
+    let mut trimmed_query = query.trim().to_string();
     if trimmed_query.is_empty() {
         return Err("Query must not be empty".to_string());
     }
 
     let total_started = Instant::now();
+    if !force_ai && area_crop.is_none() {
+        if let Some(sidekick_resp) =
+            try_execute_tier0_sidekick(app, db, brain_state, &trimmed_query, total_started)
+        {
+            return Ok(sidekick_resp);
+        }
+    }
+
+    let mut effective_brain = brain;
+    if effective_brain.is_none() {
+        if let Some((handoff_brain, cleaned)) = crate::brain::intent::detect_model_handoff(&trimmed_query) {
+            effective_brain = Some(handoff_brain);
+            trimmed_query = cleaned;
+        }
+    }
+    let brain = effective_brain;
+
     let settings = db.get_settings().unwrap_or_default();
     let cached_auth = brain_state.cached_auth.read().await.clone();
     let history = brain_state.recent_history();
     let detected_agents = brain_state.detect_agents_cached(settings.custom_agent_cmd.as_deref());
 
-    let mut cached_uia: Option<(
+    type CachedUiaContext = (
         crate::capture::ActiveWindowInfo,
         MonitorInfo,
         Vec<GroundedElement>,
@@ -326,9 +564,10 @@ pub async fn ask_inner(
         u64,
         Option<String>,
         BrainKind,
-    )> = None;
+    );
+    let mut cached_uia: Option<CachedUiaContext> = None;
 
-    if !force_ai {
+    if !force_ai && area_crop.is_none() {
         let (win, monitor) = tokio::task::spawn_blocking(detect_active_window_and_monitor)
             .await
             .unwrap_or_else(|_| (crate::capture::detect_active_window(), MonitorInfo::default()));
@@ -350,8 +589,15 @@ pub async fn ask_inner(
         } else {
             None
         };
-        let memory_hints =
+        let mut memory_hints =
             crate::memory::retrieve_memory_hints(db, &win.active_app, &win.window_title, &trimmed_query);
+        let sidekick_ctx = crate::sidekick::build_sidekick_prompt_context(db);
+        if !sidekick_ctx.is_empty() {
+            if !memory_hints.is_empty() {
+                memory_hints.push_str("\n\n");
+            }
+            memory_hints.push_str(&sidekick_ctx);
+        }
         let memory_ms = mem_started.elapsed().as_millis() as u64;
 
         let mut uia_loaded: Option<(Vec<GroundedElement>, String, u64)> = None;
@@ -416,7 +662,7 @@ pub async fn ask_inner(
                 };
 
                 let llm_started = Instant::now();
-                if let Ok((used_brain, mut plan)) = route_and_execute(
+                if let Ok((used_brain, mut plan)) = route_and_execute_resilient(
                     &req,
                     &RouteExecutionContext {
                         settings: &settings,
@@ -426,6 +672,7 @@ pub async fn ask_inner(
                         cached_auth: cached_auth.as_ref(),
                         overrides: &overrides,
                     },
+                    Some(brain_state),
                 )
                 .await
                 {
@@ -480,6 +727,11 @@ pub async fn ask_inner(
                             Some(session_id.clone()),
                         ) {
                             log::warn!("Failed to start Tier-1 overlay guidance: {}", e);
+                        }
+                        if plan.mode == StepMode::Explain {
+                            if let Some(ref scene) = plan.annotations {
+                                overlay::show_annotations(app, scene);
+                            }
                         }
 
                         let turns: Vec<LiveSessionTurn> = resolved_steps
@@ -578,17 +830,24 @@ pub async fn ask_inner(
         prepared.som_jpeg_bytes.clone(),
     );
 
-    let (app_pref_brain, memory_hints, memory_ms, primary_brain) = if let Some((_, _, _, _, _, hints, m_ms, pref, p_brain)) = cached_uia {
+    let (app_pref_brain, mut memory_hints, memory_ms, primary_brain) = if let Some((_, _, _, _, _, hints, m_ms, pref, p_brain)) = cached_uia {
         (pref, hints, m_ms, p_brain)
     } else {
         let app_pref_brain = crate::db::get_app_preference(db, &prepared.snapshot.active_app);
         let mem_started = Instant::now();
-        let memory_hints = crate::memory::retrieve_memory_hints(
+        let mut memory_hints = crate::memory::retrieve_memory_hints(
             db,
             &prepared.snapshot.active_app,
             &prepared.snapshot.window_title,
             &trimmed_query,
         );
+        let sidekick_ctx = crate::sidekick::build_sidekick_prompt_context(db);
+        if !sidekick_ctx.is_empty() {
+            if !memory_hints.is_empty() {
+                memory_hints.push_str("\n\n");
+            }
+            memory_hints.push_str(&sidekick_ctx);
+        }
         let memory_ms = mem_started.elapsed().as_millis() as u64;
         let (_, planned_order) = resolve_brain_order(&BrainRoutingInput {
             settings: &settings,
@@ -602,6 +861,19 @@ pub async fn ask_inner(
         (app_pref_brain, memory_hints, memory_ms, primary_brain)
     };
 
+    let primary_image_b64 = if let Some(ref crop) = area_crop {
+        if !memory_hints.is_empty() {
+            memory_hints.push_str("\n\n");
+        }
+        memory_hints.push_str(&format!(
+            "CIRCLE-TO-ASK REGION FOCUS: {} (rect x={}, y={}, w={}, h={}). Focus your answer specifically on the highlighted region inside this cropped screenshot.",
+            crop.description, crop.rect_px.x, crop.rect_px.y, crop.rect_px.w, crop.rect_px.h
+        ));
+        crop.image_base64.clone()
+    } else {
+        prepared.som_image_base64.clone()
+    };
+
     emit_brain_status(
         app,
         "thinking",
@@ -612,7 +884,7 @@ pub async fn ask_inner(
     let req = build_grounded_brain_request(
         &trimmed_query,
         CaptureContext {
-            image_base64: prepared.som_image_base64.clone(),
+            image_base64: primary_image_b64,
             image_path: capture_path.clone(),
             active_app: prepared.snapshot.active_app.clone(),
             window_title: prepared.snapshot.window_title.clone(),
@@ -631,7 +903,7 @@ pub async fn ask_inner(
     };
 
     let llm_started = Instant::now();
-    let (used_brain, mut plan) = match route_and_execute(
+    let (used_brain, mut plan) = match route_and_execute_resilient(
         &req,
         &RouteExecutionContext {
             settings: &settings,
@@ -641,6 +913,7 @@ pub async fn ask_inner(
             cached_auth: cached_auth.as_ref(),
             overrides: &overrides,
         },
+        Some(brain_state),
     )
     .await
     {
@@ -702,6 +975,11 @@ pub async fn ask_inner(
         Some(session_id.clone()),
     ) {
         log::warn!("Failed to start overlay guidance: {}", e);
+    }
+    if plan.mode == StepMode::Explain {
+        if let Some(ref scene) = plan.annotations {
+            overlay::show_annotations(app, scene);
+        }
     }
 
     let ask_turns: Vec<LiveSessionTurn> = resolved_steps
@@ -766,7 +1044,7 @@ pub async fn ask_inner(
     })
 }
 
-/// Primary AI guidance IPC command (`ask(query, brain?, force_ai?)`).
+/// Primary AI guidance IPC command (`ask(query, brain?, force_ai?, area_crop?)`).
 #[tauri::command]
 pub async fn ask(
     app: AppHandle,
@@ -775,14 +1053,16 @@ pub async fn ask(
     query: String,
     brain: Option<BrainKind>,
     force_ai: Option<bool>,
+    area_crop: Option<AreaCropContext>,
 ) -> Result<AskResponse, String> {
-    ask_inner(
+    ask_inner_with_context(
         &app,
         &db,
         &brain_state,
         query,
         brain,
         force_ai.unwrap_or(false),
+        area_crop,
     )
     .await
 }
@@ -926,42 +1206,35 @@ pub async fn billing_checkout(
     groq_pro::billing_checkout(&plan, &brain_state.secrets, &endpoints).await
 }
 
-/// Optional STT transcription command (`cloud` uses BYO Groq/OpenAI Whisper API keys).
+/// Smart 4-tier STT transcription command (`auto`, `local_whisper`, or `cloud`).
 #[tauri::command]
 pub async fn transcribe(
+    app: AppHandle,
+    db: State<'_, DbState>,
     brain_state: State<'_, BrainState>,
     audio_base64: String,
     engine: String,
 ) -> Result<TranscribeResponse, String> {
-    let clean_engine = engine.trim().to_ascii_lowercase();
-    if clean_engine != "cloud" {
-        return Err(
-            "Local whisper.cpp runtime is not bundled; use Web Speech or Cloud STT in Settings."
-                .to_string(),
-        );
-    }
-
     let bytes = BASE64
         .decode(audio_base64.trim())
         .map_err(|e| format!("Invalid audio base64 payload: {}", e))?;
 
-    let (base_url, key, model) = if let Ok(Some(groq_key)) = brain_state.secrets.get_api_key("groq")
-    {
-        (
-            "https://api.groq.com/openai/v1",
-            groq_key,
-            "whisper-large-v3-turbo",
-        )
-    } else if let Ok(Some(openai_key)) = brain_state.secrets.get_api_key("openai") {
-        ("https://api.openai.com/v1", openai_key, "whisper-1")
+    let settings = db.get_settings().unwrap_or_default();
+    let ext = if bytes.starts_with(b"RIFF") {
+        "wav"
     } else {
-        return Err(
-            "Add a Groq or OpenAI API key in Settings -> BYO API Keys to use Cloud STT."
-                .to_string(),
-        );
+        "webm"
     };
-
-    let text = transcribe_with_whisper_api(base_url, &key, model, bytes).await?;
+    let vocab = crate::voice::build_context_vocab_prompt(&app);
+    let (text, _backend) = crate::voice::stt::transcribe_audio_smart(
+        &bytes,
+        ext,
+        &engine,
+        &settings,
+        &brain_state.secrets,
+        &vocab,
+    )
+    .await?;
     Ok(TranscribeResponse { text })
 }
 
@@ -1033,6 +1306,7 @@ mod tests {
             mode: StepMode::Guide,
             total_steps: 1,
             steps: vec![unresolved_step.to_step()],
+            annotations: None,
         };
         assert!(!is_tier1_plan_resolved(&unresolved_plan, &[unresolved_step]));
 

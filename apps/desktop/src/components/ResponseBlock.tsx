@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { copyToClipboard } from "../lib/ipc";
+import React, { useEffect, useState } from "react";
+import { copyToClipboard, executeStepAction } from "../lib/ipc";
 import { isValidHighlightTarget } from "../lib/overlayGeometry";
 import {
   type AskError,
@@ -7,6 +7,7 @@ import {
   type BrainKind,
   type BrainStatusPayload,
   clampInstruction,
+  type HandsActionResult,
   type ResolvedStep,
   type StepMode,
 } from "../types";
@@ -29,6 +30,7 @@ export interface ResponseBlockProps {
   resolutionTier?: string | null;
   tokensSaved?: number | null;
   playbookId?: string | null;
+  handsEnabled?: boolean;
   feedbackSubmitted?: "worked" | "wrong" | null;
   onReAskAi?: () => void;
   onFeedback?: (worked: boolean) => void;
@@ -66,6 +68,7 @@ export const ResponseBlock: React.FC<ResponseBlockProps> = ({
   sessionId = null,
   resolutionTier = null,
   tokensSaved = null,
+  handsEnabled = false,
   feedbackSubmitted = null,
   onReAskAi,
   onFeedback,
@@ -78,6 +81,13 @@ export const ResponseBlock: React.FC<ResponseBlockProps> = ({
   onFallback,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [handsBusy, setHandsBusy] = useState(false);
+  const [handsResult, setHandsResult] = useState<HandsActionResult | null>(null);
+
+  useEffect(() => {
+    setHandsResult(null);
+    setHandsBusy(false);
+  }, [step?.step_number, sessionId]);
 
   if (!loading && !error && !step && !liveStatusText) {
     return null;
@@ -217,7 +227,30 @@ export const ResponseBlock: React.FC<ResponseBlockProps> = ({
   const displayTotal = Math.max(totalSteps, displayStepNum);
 
   const isTier0 = resolutionTier === "tier0_playbook";
+  const isSidekick = resolutionTier === "tier0_sidekick";
   const isTier1 = resolutionTier === "tier1_text_graph";
+  const canRunStepWithHands =
+    Boolean(handsEnabled) &&
+    Boolean(step.rect_px || step.shortcut || step.action_kind === "type");
+
+  const runHandsStep = async (confirmed: boolean) => {
+    if (handsBusy) return;
+    setHandsBusy(true);
+    try {
+      const res = await executeStepAction({
+        action_kind: step.action_kind ?? (step.shortcut ? "shortcut" : "click"),
+        target_name: step.target_name ?? null,
+        rect_px: step.rect_px ?? null,
+        text: null,
+        shortcut: step.shortcut ?? null,
+        instruction_line: step.instruction_line,
+        confirmed,
+      });
+      setHandsResult(res);
+    } finally {
+      setHandsBusy(false);
+    }
+  };
 
   return (
     <section
@@ -236,6 +269,14 @@ export const ResponseBlock: React.FC<ResponseBlockProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-950/75 border border-emerald-400/45 text-[10.5px] font-medium text-emerald-200"
               >
                 Learned · 0 tokens
+              </span>
+            )}
+            {isSidekick && (
+              <span
+                data-testid="resolution-tier-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-950/75 border border-emerald-400/45 text-[10.5px] font-medium text-emerald-200"
+              >
+                Sidekick · 0 tokens
               </span>
             )}
             {isTier1 && (
@@ -380,8 +421,61 @@ export const ResponseBlock: React.FC<ResponseBlockProps> = ({
         </div>
       )}
 
+      {handsResult && (
+        <div
+          data-testid="hands-action-banner"
+          className={`mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+            handsResult.status === "needs_confirmation"
+              ? "bg-amber-950/70 border-amber-400/45 text-amber-100"
+              : handsResult.status === "executed"
+                ? "bg-emerald-950/65 border-emerald-400/40 text-emerald-200"
+                : "bg-rose-950/65 border-rose-400/40 text-rose-200"
+          }`}
+        >
+          <span className="truncate">
+            {handsResult.status === "needs_confirmation"
+              ? handsResult.reason
+              : handsResult.status === "executed"
+                ? handsResult.detail
+                : handsResult.status === "error"
+                  ? handsResult.message
+                  : handsResult.reason}
+          </span>
+          {handsResult.status === "needs_confirmation" && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-testid="hands-confirm-btn"
+                onClick={() => void runHandsStep(true)}
+                className="px-2 py-0.5 rounded bg-amber-300 text-[#09090B] font-semibold hover:bg-amber-200"
+              >
+                Approve & Run
+              </button>
+              <button
+                type="button"
+                onClick={() => setHandsResult(null)}
+                className="px-1.5 py-0.5 rounded bg-black/30 text-white/80 hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-2 pt-2 border-t border-white/[0.12] flex items-center justify-between gap-2 text-[11.5px]">
         <div className="flex items-center gap-1.5 flex-wrap">
+          {canRunStepWithHands && (
+            <button
+              type="button"
+              onClick={() => void runHandsStep(false)}
+              disabled={handsBusy}
+              data-testid="run-step-hands-btn"
+              className="px-2.5 py-0.5 rounded-lg border border-sky-400/40 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30 font-medium transition-colors disabled:opacity-50"
+            >
+              {handsBusy ? "Running…" : "Run Step"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onToggleMagnify(!magnify)}

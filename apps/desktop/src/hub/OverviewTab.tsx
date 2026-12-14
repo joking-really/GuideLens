@@ -1,21 +1,24 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   endLiveSession,
   pauseLiveSession,
   screendayCaptureNow,
   sendLiveMessage,
+  sidekickGetBriefing,
   startLiveSession,
 } from "../lib/ipc";
 import {
   formatBrainPillLabel,
   type LatencyStats,
   type LiveSessionState,
+  type MorningBriefingDto,
   type ScreenDayStatusDto,
   type ScreenDaySummaryDto,
   type Settings,
 } from "../types";
 
 export type OverviewTargetTab =
+  | "sidekick"
   | "diary"
   | "graph"
   | "companions"
@@ -76,6 +79,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [capturingFrame, setCapturingFrame] = useState(false);
   const [dayFeedback, setDayFeedback] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<MorningBriefingDto | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void sidekickGetBriefing()
+      .then((b) => {
+        if (mounted && b) setBriefing(b);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const isSessionActive =
     liveSession.status !== "idle" && liveSession.status !== "completed";
@@ -431,6 +447,30 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </span>
           </div>
         </div>
+      </section>
+
+      {/* 4. Daily Sidekick Quick Strip */}
+      <section
+        data-testid="overview-sidekick-strip"
+        className="rounded-xl bg-[#111317] border border-white/[0.07] px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
+      >
+        <div className="min-w-0">
+          <div className="text-[12px] font-semibold text-[#F4F4F5]">
+            Daily Sidekick
+          </div>
+          <p className="text-[11.5px] text-[#8E929B] truncate">
+            {briefing
+              ? briefing.spoken_summary
+              : "Manage reminders, Focus Mode, memory facts, routines & Safe Hands."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onJumpToTab("sidekick")}
+          className="px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11.5px] font-medium text-[#F4F4F5] shrink-0"
+        >
+          Open Sidekick →
+        </button>
       </section>
     </div>
   );
