@@ -45,7 +45,7 @@ axum = "0.7"
 rand = "0.8"
 hex = "0.4"
 dirs = "5"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 scrypt = "0.11"
 sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
