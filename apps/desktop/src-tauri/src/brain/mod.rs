@@ -2,6 +2,7 @@
 
 pub mod agent_cli;
 pub mod byo_api;
+pub mod cactus;
 pub mod commands;
 pub mod cooldown;
 pub mod groq_pro;

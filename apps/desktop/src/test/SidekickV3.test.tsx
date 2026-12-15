@@ -6,6 +6,7 @@ import {
 } from "../companions/CompanionSprite";
 import { ExplainAnnotationLayer } from "../components/ExplainAnnotationLayer";
 import { ResponseBlock } from "../components/ResponseBlock";
+import { BrainsAgentsTab } from "../hub/BrainsAgentsTab";
 import { SidekickTab } from "../hub/SidekickTab";
 import {
   THINKING_BEAT_PHRASES,
@@ -371,5 +372,76 @@ describe("GuideLens v3.0 Sidekick & Multimodal Upgrades", () => {
         request: expect.objectContaining({ confirmed: true }),
       }),
     );
+  });
+
+  it("renders Built-in Cactus Vision in BrainsAgentsTab and triggers cactus_install", async () => {
+    tauriMocks.invoke.mockImplementation(async (cmd: string) => {
+      switch (cmd) {
+        case "get_brain_cooldowns":
+          return [];
+        case "cactus_status":
+          return {
+            installed: false,
+            dll_exists: false,
+            mirage_exists: false,
+            needle_exists: false,
+            loaded_models_mask: 0,
+            mirage_bytes: 0,
+            needle_bytes: 0,
+            install_dir: "C:\\Users\\mit\\AppData\\Local\\GuideLens\\cactus",
+            version: "4.2.2",
+            model_id: "cactus:mirage",
+          };
+        case "cactus_install":
+          return {
+            installed: true,
+            dll_exists: true,
+            mirage_exists: true,
+            needle_exists: true,
+            loaded_models_mask: 5,
+            mirage_bytes: 21611043,
+            needle_bytes: 35335380,
+            install_dir: "C:\\Users\\mit\\AppData\\Local\\GuideLens\\cactus",
+            version: "4.2.2",
+            model_id: "cactus:mirage",
+          };
+        default:
+          return null;
+      }
+    });
+
+    const onUpdateSettings = vi.fn(async () => {});
+    render(
+      <BrainsAgentsTab
+        settings={{ ...DEFAULT_SETTINGS, local_vision_backend: "cactus" }}
+        onUpdateSettings={onUpdateSettings}
+        configuredProviders={[]}
+        onConfiguredProvidersChange={() => {}}
+        ollamaInfo={{ running: false, models: [], install_url: "https://ollama.com/download" }}
+        onOllamaInfoChange={() => {}}
+        pullProgress={null}
+        onPullProgressChange={() => {}}
+        detectedAgents={[]}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("brains-subtab-local"));
+    expect(screen.getByTestId("cactus-builtin-card")).toBeInTheDocument();
+    expect(screen.getByTestId("local-vision-backend-select")).toHaveValue("cactus");
+
+    fireEvent.change(screen.getByTestId("local-vision-backend-select"), {
+      target: { value: "ollama" },
+    });
+    expect(onUpdateSettings).toHaveBeenCalledWith({
+      local_vision_backend: "ollama",
+    });
+
+    fireEvent.click(screen.getByTestId("cactus-install-btn"));
+    await waitFor(() => {
+      expect(tauriMocks.invoke).toHaveBeenCalledWith("cactus_install", {
+        includeNeedle: true,
+        include_needle: true,
+      });
+    });
   });
 });

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
+  cactusInstall,
+  cactusStatus,
   detectAgents,
   listApiKeyProviders,
   ollamaPull,
@@ -15,6 +17,7 @@ import {
   API_PROVIDER_LABELS,
   type ApiProvider,
   type BrainMode,
+  type CactusStatusDto,
   type DetectedAgent,
   OLLAMA_MODELS,
   type OllamaStatus,
@@ -43,6 +46,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     null,
   );
   const [ollamaInfo, setOllamaInfo] = useState<OllamaStatus | null>(null);
+  const [cactusInfo, setCactusInfo] = useState<CactusStatusDto | null>(null);
+  const [cactusBusy, setCactusBusy] = useState(false);
   const [pullPct, setPullPct] = useState<number | null>(null);
   const [agents, setAgents] = useState<DetectedAgent[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<AgentId>(
@@ -55,6 +60,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     ollamaStatus()
       .then((st) => {
         if (mounted) setOllamaInfo(st);
+      })
+      .catch(() => {});
+    cactusStatus()
+      .then((st) => {
+        if (mounted && st && typeof st === "object") setCactusInfo(st);
       })
       .catch(() => {});
 
@@ -201,7 +211,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 {
                   mode: "local_vlm",
                   title: "Local VLM (Free)",
-                  desc: "100% offline via Ollama (qwen2.5vl:3b)",
+                  desc: "100% offline — Built-in Cactus Mirage (~22 MB) or Ollama",
                 },
                 {
                   mode: "byo_api",
@@ -238,6 +248,31 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
           {selectedBrainMode === "local_vlm" && (
             <div className="rounded-xl bg-white/5 border border-white/10 p-3 space-y-2 text-[12.5px]">
+              <div className="flex items-center justify-between pb-2 border-b border-white/10">
+                <span>
+                  Built-in Cactus Mirage:{" "}
+                  <strong className={cactusInfo?.installed ? "text-[#22C55E]" : "text-sky-300"}>
+                    {cactusInfo?.installed ? "Ready (Offline)" : "Auto-downloads on use"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  disabled={cactusBusy}
+                  onClick={() => {
+                    setCactusBusy(true);
+                    void cactusInstall(true)
+                      .then(setCactusInfo)
+                      .finally(() => setCactusBusy(false));
+                  }}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[#F4F4F5] font-medium text-[12px]"
+                >
+                  {cactusBusy
+                    ? "Downloading…"
+                    : cactusInfo?.installed
+                      ? "Installed"
+                      : "Download Cactus (~57 MB)"}
+                </button>
+              </div>
               <div className="flex items-center justify-between">
                 <span>
                   Ollama Status:{" "}

@@ -5,6 +5,7 @@ use crate::brain::agent_cli::{
     detect_agents_with_custom, resolve_custom_command, AgentCliProvider, AgentId, DetectedAgent,
 };
 use crate::brain::byo_api::{ByoApiProvider, ByoProviderId};
+use crate::brain::cactus::CactusProvider;
 use crate::brain::groq_pro::{AuthStatus, CloudEndpoints, GroqProProvider};
 use crate::brain::ollama::{resolve_ollama_base_url, OllamaProvider};
 use crate::brain::prompts::{
@@ -459,12 +460,31 @@ async fn execute_single_provider(
 ) -> Result<StepPlan, BrainError> {
     match kind {
         BrainKind::LocalVlm => {
-            let base = overrides
-                .ollama_base_url
-                .clone()
-                .unwrap_or_else(resolve_ollama_base_url);
-            let provider = OllamaProvider::with_base_url(base, &settings.ollama_model);
-            provider.generate_plan(req).await
+            if overrides.ollama_base_url.is_some()
+                || settings.local_vision_backend.eq_ignore_ascii_case("ollama")
+            {
+                let base = overrides
+                    .ollama_base_url
+                    .clone()
+                    .unwrap_or_else(resolve_ollama_base_url);
+                let provider = OllamaProvider::with_base_url(base, &settings.ollama_model);
+                return provider.generate_plan(req).await;
+            }
+
+            match CactusProvider::default().generate_plan(req).await {
+                Ok(plan) => Ok(plan),
+                Err(cactus_err) => {
+                    let base = resolve_ollama_base_url();
+                    let status = crate::brain::ollama::check_ollama_status(&base).await;
+                    if status.running {
+                        OllamaProvider::with_base_url(base, &settings.ollama_model)
+                            .generate_plan(req)
+                            .await
+                    } else {
+                        Err(cactus_err)
+                    }
+                }
+            }
         }
         BrainKind::ByoApi => {
             let Some((pid, key)) = resolve_byo_provider_and_key(settings, secrets) else {

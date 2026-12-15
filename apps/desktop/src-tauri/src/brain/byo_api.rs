@@ -739,6 +739,37 @@ pub async fn test_brain_connection_impl(
             }
         }
         "local_vlm" => {
+            let explicit_ollama = provider.is_some_and(|p| p.eq_ignore_ascii_case("ollama"))
+                || base_url.is_some_and(|b| !b.trim().is_empty())
+                || settings.local_vision_backend.eq_ignore_ascii_case("ollama");
+            if !explicit_ollama {
+                let st = crate::brain::cactus::check_cactus_status();
+                let latency_ms = started.elapsed().as_millis() as u64;
+                if st.installed {
+                    return ConnectionTestResult {
+                        ok: true,
+                        brain: "local_vlm".to_string(),
+                        provider: Some("cactus".to_string()),
+                        model: Some(st.model_id),
+                        latency_ms,
+                        message: format!(
+                            "Built-in Cactus Mirage ready ({:.1} MB{}) in {}ms.",
+                            st.mirage_bytes as f64 / 1_048_576.0,
+                            if st.needle_exists { " + Needle 3" } else { "" },
+                            latency_ms
+                        ),
+                    };
+                }
+                return ConnectionTestResult {
+                    ok: false,
+                    brain: "local_vlm".to_string(),
+                    provider: Some("cactus".to_string()),
+                    model: Some(st.model_id),
+                    latency_ms,
+                    message: "Built-in Cactus Mirage not downloaded yet (click Download Built-in Cactus in Local Models or auto-installs on first Use Local)."
+                        .to_string(),
+                };
+            }
             let effective_base = base_url
                 .map(str::trim)
                 .filter(|s| !s.is_empty())

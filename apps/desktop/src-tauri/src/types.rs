@@ -162,7 +162,7 @@ pub struct QuizQuestion {
     pub explain: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ExplainCard {
     pub id: String,
     pub kind: String,
@@ -532,6 +532,10 @@ fn default_local_whisper_model() -> String {
     "ggml-base.en.bin".to_string()
 }
 
+fn default_local_vision_backend() -> String {
+    "cactus".to_string()
+}
+
 pub fn default_focus_distractions() -> Vec<String> {
     vec![
         "youtube.com",
@@ -651,6 +655,8 @@ pub struct Settings {
     pub sync_folder_path: Option<String>,
     #[serde(default)]
     pub sync_device_id: Option<String>,
+    #[serde(default = "default_local_vision_backend")]
+    pub local_vision_backend: String,
 }
 
 impl Default for Settings {
@@ -704,6 +710,7 @@ impl Default for Settings {
             sync_enabled: false,
             sync_folder_path: None,
             sync_device_id: None,
+            local_vision_backend: default_local_vision_backend(),
         }
     }
 }

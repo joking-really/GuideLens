@@ -197,3 +197,13 @@
   - `apps/desktop/src-tauri`: `cargo clippy --all-targets -- -D warnings` passed (0 warnings/errors in 5.97s), `cargo test` passed (**126/126** tests in 8.28s), and `cargo build --bin guidelens-desktop` succeeded (2m 12s).
   - `apps/desktop`: `npx tsc --noEmit` passed (0 errors), `npx vitest run` passed (**10/10** files, **72/72** tests in 18.16s), and `npm run build` compiled `dist/` in 8.92s.
   - `packages/guidelens-mcp`: `npm run typecheck; npm run build; npm test` passed (**16/16** tests in 371ms).
+
+### [2026-12-15 18:12] — Built-In Cactus Local Vision (`cactus-compute/cactus`)
+- **Task:** Make `cactus-compute/cactus` (`Mirage` ~21.6 MB vision/OCR + optional `Needle 3` ~35.3 MB on `libcactus.dll` ~2.0 MB, Apache-2.0) the built-in local vision model & engine for `local_vlm` with zero external Python or Ollama daemon required.
+- **Files Created / Modified:**
+  - `apps/desktop/src-tauri/src/brain/cactus.rs`, `apps/desktop/src-tauri/Cargo.toml`, `brain/mod.rs`, `brain/router.rs`, `brain/byo_api.rs`, `types.rs`, `lib.rs`: Pure-Rust Win32 dynamic loader (`LoadLibraryW`/`GetProcAddress`), SHA-256 verified auto-bootstrapper into `%LOCALAPPDATA%\GuideLens\cactus\`, Mirage `[x1, y1, x2, y2]` -> `[x, y, w, h]` pixel grounding + Needle 3 `StepPlan` synthesis (for both `Guide` and `Explain` annotations), `local_vision_backend = "cactus"` default with Ollama fallback, and `cactus_status` / `cactus_install` IPC commands.
+  - `apps/desktop/src/{types.ts,lib/ipc.ts,hub/BrainsAgentsTab.tsx,components/OnboardingView.tsx,test/SidekickV3.test.tsx}`, `README.md`: Built-in Cactus Vision panel, backend selector (`cactus` / `ollama` / `auto`), 1-click installer/progress UI, and release binary `GuideLens.exe` (`67,024,619` bytes, SHA-256 `7EB091C5...`).
+- **Verification / Test Results:**
+  - `apps/desktop/src-tauri`: `cargo clippy --all-targets -- -D warnings` (20.66s, 0 warnings), `cargo test` (**129/129** passed in 8.75s), `cargo build --release --features custom-protocol` (4m 41s).
+  - `apps/desktop`: `npx tsc --noEmit` (0 errors), `npx vitest run` (**10/10** files, **73/73** tests passed), `npm run build` (`dist/` in 3.99s).
+  - Live `libcactus.dll` + `mirage.cact` + `needle3.cact` installed in `%LOCALAPPDATA%\GuideLens\cactus\`.

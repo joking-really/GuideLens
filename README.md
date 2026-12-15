@@ -103,7 +103,7 @@ Choose an interactive on-screen companion (with optional local `tiny-voca` voice
 
 | Brain Mode | Backend | How It Works |
 |---|---|---|
-| `local_vlm` | **Local Ollama / LM Studio** | Auto-discovers local endpoints (`127.0.0.1:11434`, `127.0.0.1:1234`) with `qwen2.5vl:3b` (default), `qwen2.5vl:7b`, `qwen3-vl:8b`, `qwen3-vl:30b-a3b`, or `llama3.2-vision`. |
+| `local_vlm` | **Built-in Cactus Mirage (Default) / Ollama** | Built-in offline vision via `cactus-compute/cactus` (`mirage.cact` ~21.6 MB + optional `needle3.cact` ~35.3 MB on `libcactus.dll`, no Python/Ollama daemon needed), or auto-discovers Ollama (`127.0.0.1:11434`) & LM Studio (`127.0.0.1:1234`) with `qwen2.5vl:3b`, `qwen2.5vl:7b`, `qwen3-vl:8b`, `qwen3-vl:30b-a3b`, or `llama3.2-vision`. |
 | `byo_api` | **BYO API Key** | Supports `gemini`, `openai`, `anthropic`, `groq`, and `openrouter`; keys are stored exclusively in **Windows Credential Manager** (`keyring`). |
 | `agent_cli` | **Headless Agent CLI** | Auto-detects installed CLIs (`claude`, `codex`, `gemini`, `agy`, `hermes`) and invokes them headlessly with screen context. |
 | `agent_mcp` | **MCP Visual Bridge** | Lets external agents drive GuideLens's capture and overlay over localhost (`127.0.0.1:47615`, bearer token). |

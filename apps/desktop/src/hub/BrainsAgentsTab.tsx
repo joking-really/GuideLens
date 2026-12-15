@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import {
+  cactusInstall,
+  cactusStatus,
   clearBrainCooldown,
   deleteApiKey,
   discoverLocalModels,
   getBrainCooldowns,
   ollamaPull,
   ollamaStatus,
+  onCactusInstallProgress,
   openExternalUrl,
   setApiKey,
   testBrainConnection,
@@ -18,6 +21,8 @@ import {
   BRAIN_LABELS,
   type BrainCooldownDto,
   type BrainMode,
+  type CactusInstallProgressPayload,
+  type CactusStatusDto,
   type ConnectionTestResult,
   type DetectedAgent,
   type LocalServerInfo,
@@ -124,6 +129,10 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
   const [localServers, setLocalServers] = useState<LocalServerInfo[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [cooldowns, setCooldowns] = useState<BrainCooldownDto[]>([]);
+  const [cactusInfo, setCactusInfo] = useState<CactusStatusDto | null>(null);
+  const [cactusBusy, setCactusBusy] = useState(false);
+  const [cactusProg, setCactusProg] =
+    useState<CactusInstallProgressPayload | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -132,10 +141,34 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
         if (mounted) setCooldowns(Array.isArray(c) ? c : []);
       })
       .catch(() => {});
+    void cactusStatus()
+      .then((c) => {
+        if (mounted && c && typeof c === "object") setCactusInfo(c);
+      })
+      .catch(() => {});
+    const unlistenCactus = onCactusInstallProgress((ev) => {
+      if (mounted) setCactusProg(ev);
+    });
     return () => {
       mounted = false;
+      unlistenCactus.then((fn) => fn()).catch(() => {});
     };
   }, []);
+
+  const handleInstallCactus = async () => {
+    setCactusBusy(true);
+    setCactusProg({
+      stage: "runtime",
+      pct: 2,
+      message: "Preparing Cactus Mirage runtime…",
+    });
+    try {
+      const updated = await cactusInstall(true);
+      setCactusInfo(updated);
+    } finally {
+      setCactusBusy(false);
+    }
+  };
 
   const handleDiscoverLocal = async () => {
     setDiscovering(true);
@@ -253,7 +286,7 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
               className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-3 py-1.5 text-[12.5px] text-[#F4F4F5]"
             >
               <option value="auto">Auto (Follow Priority)</option>
-              <option value="local_vlm">Local (Ollama VLM)</option>
+              <option value="local_vlm">Local VLM (Cactus / Ollama)</option>
               <option value="byo_api">BYO API Key</option>
               <option value="groq_pro">Groq Pro Cloud</option>
               <option value="agent_cli">Coding Agent CLI</option>
@@ -645,11 +678,108 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
         </div>
       )}
 
-      {/* Sub-Tab 3: Local Ollama & Split Routing */}
+      {/* Sub-Tab 3: Built-in Cactus Vision, Local Ollama & Split Routing */}
       {subTab === "local" && (
         <div className="space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Local Vision Model (Ollama) */}
+          {/* Built-in Cactus Vision Model (Default Local VLM) */}
+          <section
+            data-testid="cactus-builtin-card"
+            aria-label="Built-in Cactus Vision Model"
+            className="lg:col-span-2 min-w-0 rounded-xl bg-[#111317] border border-sky-500/25 p-5 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[13.5px] font-semibold text-[#F4F4F5]">
+                    Built-in Local Vision — Cactus Mirage
+                  </h2>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-300">
+                    cactus-compute/cactus v{cactusInfo?.version ?? "4.2.2"}
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#8E929B] mt-0.5">
+                  On-device Apache-2.0 engine (~21.6 MB Mirage vision + OCR + ~35.3 MB Needle 3). Runs natively offline with zero Ollama daemon.
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${
+                  cactusInfo?.installed ? "text-emerald-300" : "text-[#A1A1AA]"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    cactusInfo?.installed ? "bg-emerald-400" : "bg-[#5C606A]"
+                  }`}
+                />
+                {cactusInfo?.installed
+                  ? `Ready${cactusInfo.needle_exists ? " (Mirage + Needle 3)" : " (Mirage)"}`
+                  : "Not downloaded (auto-installs on first Use Local)"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="local-vision-backend-select"
+                  className="text-[12px] text-[#8E929B]"
+                >
+                  Local Vision Engine
+                </label>
+                <select
+                  id="local-vision-backend-select"
+                  data-testid="local-vision-backend-select"
+                  value={settings.local_vision_backend ?? "cactus"}
+                  onChange={(e) =>
+                    void onUpdateSettings({
+                      local_vision_backend: e.target.value as
+                        | "cactus"
+                        | "ollama"
+                        | "auto",
+                    })
+                  }
+                  className="rounded-lg bg-[#0A0B0D] border border-white/[0.08] px-3 py-1.5 text-[12px] text-[#F4F4F5]"
+                >
+                  <option value="cactus">
+                    Cactus Mirage Built-in (Default)
+                  </option>
+                  <option value="ollama">Ollama Local Server</option>
+                  <option value="auto">Auto (Cactus → Ollama)</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                data-testid="cactus-install-btn"
+                disabled={cactusBusy}
+                onClick={() => void handleInstallCactus()}
+                className="px-3.5 py-1.5 rounded-lg bg-[#F4F4F5] hover:bg-white text-[#0A0B0D] font-medium text-[12px] disabled:opacity-50 transition-colors"
+              >
+                {cactusBusy
+                  ? "Installing…"
+                  : cactusInfo?.installed
+                    ? "Verify / Reinstall Cactus"
+                    : "Download Built-in Cactus (~57 MB)"}
+              </button>
+            </div>
+
+            {cactusProg && cactusProg.pct > 0 && cactusProg.pct < 100 && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#8E929B]">
+                  <span>{cactusProg.message || cactusProg.stage}</span>
+                  <span className="font-mono text-[#F4F4F5]">{cactusProg.pct}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-[#0A0B0D] overflow-hidden">
+                  <div
+                    style={{ width: `${cactusProg.pct}%` }}
+                    className="h-full bg-sky-400 transition-all"
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Local Vision Model (Ollama Fallback / Advanced) */}
           <section
             aria-label="Local Ollama Vision Model"
             className="min-w-0 rounded-xl bg-[#111317] border border-white/[0.07] p-5 space-y-3"
@@ -845,7 +975,7 @@ export const BrainsAgentsTab: React.FC<BrainsAgentsTabProps> = ({
                   <option value="byo_api">BYO API Key</option>
                   <option value="agent_cli">Coding Agent CLI</option>
                   <option value="groq_pro">Groq Pro Cloud</option>
-                  <option value="local_vlm">Local Ollama</option>
+                  <option value="local_vlm">Local VLM (Cactus / Ollama)</option>
                   <option value="auto">Auto Priority</option>
                 </select>
               </div>

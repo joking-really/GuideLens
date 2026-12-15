@@ -376,6 +376,8 @@ pub fn run() {
             brain::get_brain_cooldowns,
             brain::clear_brain_cooldown,
             brain::ollama::discover_local_models,
+            brain::cactus::cactus_status,
+            brain::cactus::cactus_install,
             sidekick::sidekick_list_items,
             sidekick::sidekick_upsert_item,
             sidekick::sidekick_complete_item,

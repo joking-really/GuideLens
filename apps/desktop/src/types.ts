@@ -586,6 +586,26 @@ export interface Settings {
   sync_enabled?: boolean;
   sync_folder_path?: string | null;
   sync_device_id?: string | null;
+  local_vision_backend?: "cactus" | "ollama" | "auto";
+}
+
+export interface CactusStatusDto {
+  installed: boolean;
+  dll_exists: boolean;
+  mirage_exists: boolean;
+  needle_exists: boolean;
+  loaded_models_mask: number;
+  mirage_bytes: number;
+  needle_bytes: number;
+  install_dir: string;
+  version: string;
+  model_id: string;
+}
+
+export interface CactusInstallProgressPayload {
+  stage: string;
+  pct: number;
+  message: string;
 }
 
 export interface AreaCropContext {
@@ -860,6 +880,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sync_enabled: false,
   sync_folder_path: null,
   sync_device_id: null,
+  local_vision_backend: "cactus",
 };
 
 export const API_PROVIDER_LABELS: Record<ApiProvider, string> = {

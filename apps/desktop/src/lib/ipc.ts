@@ -20,6 +20,8 @@ import {
   type BrainKind,
   type BrainMode,
   type BrainStatusPayload,
+  type CactusInstallProgressPayload,
+  type CactusStatusDto,
   clampInstruction,
   type CompanionId,
   type CompiledPlaybookDto,
@@ -2666,6 +2668,47 @@ export function onWhisperDownloadProgress(
       model: typeof obj.model === "string" ? obj.model : "",
       pct: Number(obj.pct) || 0,
       status: typeof obj.status === "string" ? obj.status : "",
+    });
+  });
+}
+
+export async function cactusStatus(): Promise<CactusStatusDto> {
+  return invokeWithFallback<CactusStatusDto>(
+    "cactus_status",
+    undefined,
+    () => ({
+      installed: false,
+      dll_exists: false,
+      mirage_exists: false,
+      needle_exists: false,
+      loaded_models_mask: 0,
+      mirage_bytes: 0,
+      needle_bytes: 0,
+      install_dir: "",
+      version: "4.2.2",
+      model_id: "cactus:mirage",
+    }),
+  );
+}
+
+export async function cactusInstall(
+  includeNeedle = true,
+): Promise<CactusStatusDto> {
+  return invoke<CactusStatusDto>("cactus_install", {
+    includeNeedle,
+    include_needle: includeNeedle,
+  });
+}
+
+export function onCactusInstallProgress(
+  handler: (payload: CactusInstallProgressPayload) => void,
+): Promise<UnlistenFn> {
+  return safeListen<unknown>("cactus-install-progress", (payload) => {
+    const obj = isRecord(payload) ? payload : {};
+    handler({
+      stage: typeof obj.stage === "string" ? obj.stage : "idle",
+      pct: Number(obj.pct) || 0,
+      message: typeof obj.message === "string" ? obj.message : "",
     });
   });
 }
